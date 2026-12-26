@@ -471,7 +471,7 @@ bool ScreenModeSupported(int width, int height, int depth)
 {
     return Modes::Supported(width, height, depth);
 }
-bool SetScreenPanel(int width, int height) { return Modes::SetPanel(width, height); }
+bool SetScreenPanel(int width, int height, bool scaled) { return Modes::SetPanel(width, height, scaled); }
 void ScreenPanel(int &width, int &height)
 {
     width = Modes::PanelMode().width; height = Modes::PanelMode().height;

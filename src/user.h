@@ -888,7 +888,7 @@ bool SetDesktopMode(int width, int height, int depth);
 void DesktopMode(int &width, int &height, int &depth);
 // Add host-panel dimensions to the mode list at 8, 16, 24 and 32 bits.
 // Passing zero dimensions removes them.
-bool SetScreenPanel(int width, int height);
+bool SetScreenPanel(int width, int height, bool scaled = false);
 void ScreenPanel(int &width, int &height);
 // Queries for a host displaying top-level windows separately; see
 // src/user_host_view.inc.

@@ -810,7 +810,7 @@ void Application::SetHostDisplay(int width, int height, bool apply)
 }
 void Application::OfferHostScreen(int width, int height)
 {
-    if (!host_own_width) User::SetScreenPanel(width, height);
+    if (!host_own_width) User::SetScreenPanel(width, height, true);
 }
 void Application::HostDisplay(int &width, int &height)
 {
