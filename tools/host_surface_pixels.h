@@ -19,9 +19,53 @@ inline void PackChannel(unsigned mask, unsigned (&out)[256])
         out[v8] = value << shift;
     }
 }
-inline void FromBgra(const Gpu::Surface &s, const unsigned *in)
+// The ordered dither of a 16-bit card (D3DRENDERSTATE_DITHERENABLE): a 4x4
+// Bayer threshold replaces the rounding of each colour channel narrower than
+// eight bits, so a gradient keeps its slope instead of falling into bands of
+// 32 or 64 steps. Alpha is not dithered.
+struct DitherChannel
+{
+    unsigned shift = 0, bits = 0, levels = 0;
+    explicit DitherChannel(unsigned mask)
+    {
+        if (!mask) return;
+        while (!(mask & 1)) { mask >>= 1; ++shift; }
+        while (mask & 1) { mask >>= 1; ++bits; }
+        levels = (1u << bits) - 1;
+    }
+    // floor(v * levels / 255 + (2t + 1) / 32), t in 0..15: never above levels.
+    unsigned Of(unsigned v8, unsigned threshold) const
+    {
+        if (!bits) return 0;
+        if (bits >= 8) return (v8 << (bits - 8)) << shift;
+        return ((32 * v8 * levels + 255 * (2 * threshold + 1)) / (32 * 255)) << shift;
+    }
+};
+inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in)
+{
+    static constexpr unsigned char Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    const unsigned bytes = s.bit_count / 8;
+    const DitherChannel red(s.r_mask), green(s.g_mask), blue(s.b_mask);
+    unsigned alpha[256];
+    PackChannel(s.a_mask, alpha);
+    for (int y = 0; y < s.height; ++y) {
+        unsigned char *row = s.bits + size_t(y) * size_t(s.pitch);
+        const unsigned *src = in + size_t(y) * size_t(s.width);
+        for (int x = 0; x < s.width; ++x) {
+            const unsigned p = src[x], t = Bayer[y & 3][x & 3];
+            const unsigned pixel = blue.Of(p & 255, t) | green.Of((p >> 8) & 255, t) |
+                                   red.Of((p >> 16) & 255, t) | alpha[p >> 24];
+            if (bytes == 1) row[x] = (unsigned char)pixel;
+            else { row[x * 2] = pixel & 255; row[x * 2 + 1] = (pixel >> 8) & 255; }
+        }
+    }
+}
+// `dither` asks for the card's dither; it only changes surfaces of 8 and 16
+// bits, whose channels are narrower than the GPU's eight.
+inline void FromBgra(const Gpu::Surface &s, const unsigned *in, bool dither = false)
 {
     const unsigned bytes = s.bit_count / 8;
+    if (dither && (bytes == 1 || bytes == 2) && !s.indexed) { FromBgraDithered(s, in); return; }
     if (bytes == 4 && s.r_mask == 0xff0000 && s.g_mask == 0xff00 && s.b_mask == 0xff) {
         for (int y = 0; y < s.height; ++y)
             std::memcpy(s.bits + size_t(y) * size_t(s.pitch), in + size_t(y) * size_t(s.width), size_t(s.width) * 4);
