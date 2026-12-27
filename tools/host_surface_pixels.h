@@ -34,27 +34,41 @@ struct DitherChannel
         levels = (1u << bits) - 1;
     }
     // floor(v * levels / 255 + (2t + 1) / 32), t in 0..15: never above levels.
+    // An intensity the channel holds exactly stays: a picture that was 16-bit
+    // before must come back unchanged, however often it makes the round trip.
     unsigned Of(unsigned v8, unsigned threshold) const
     {
         if (!bits) return 0;
         if (bits >= 8) return (v8 << (bits - 8)) << shift;
+        const unsigned nearest = (v8 * levels + 127) / 255;
+        if ((nearest * 255 + levels / 2) / levels == v8) return nearest << shift;
         return ((32 * v8 * levels + 255 * (2 * threshold + 1)) / (32 * 255)) << shift;
     }
 };
-inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in)
+// `rgba`: red is the lowest byte of a pixel (Vulkan), not blue (Metal).
+inline void FromBgraDithered(const Gpu::Surface &s, const unsigned *in, bool rgba = false)
 {
+    const unsigned red_at = rgba ? 0 : 16, blue_at = rgba ? 16 : 0;
     static constexpr unsigned char Bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
     const unsigned bytes = s.bit_count / 8;
     const DitherChannel red(s.r_mask), green(s.g_mask), blue(s.b_mask);
     unsigned alpha[256];
     PackChannel(s.a_mask, alpha);
+    // The divisions once per intensity and threshold, not per pixel.
+    unsigned short reds[16][256], greens[16][256], blues[16][256];
+    for (unsigned t = 0; t < 16; ++t)
+        for (unsigned v = 0; v < 256; ++v) {
+            reds[t][v] = (unsigned short)red.Of(v, t);
+            greens[t][v] = (unsigned short)green.Of(v, t);
+            blues[t][v] = (unsigned short)blue.Of(v, t);
+        }
     for (int y = 0; y < s.height; ++y) {
         unsigned char *row = s.bits + size_t(y) * size_t(s.pitch);
         const unsigned *src = in + size_t(y) * size_t(s.width);
         for (int x = 0; x < s.width; ++x) {
             const unsigned p = src[x], t = Bayer[y & 3][x & 3];
-            const unsigned pixel = blue.Of(p & 255, t) | green.Of((p >> 8) & 255, t) |
-                                   red.Of((p >> 16) & 255, t) | alpha[p >> 24];
+            const unsigned pixel = blues[t][(p >> blue_at) & 255] | greens[t][(p >> 8) & 255] |
+                                   reds[t][(p >> red_at) & 255] | alpha[p >> 24];
             if (bytes == 1) row[x] = (unsigned char)pixel;
             else { row[x * 2] = pixel & 255; row[x * 2 + 1] = (pixel >> 8) & 255; }
         }

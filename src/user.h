@@ -855,6 +855,12 @@ const unsigned char *Pixels();
 using HostScanout = bool (*)(void *, const unsigned char *, bool read);
 void SetHostScanoutProvider(void *, HostScanout);
 bool DeferScreenRead();
+// The full colours behind a 16-bit screen that the GPU dithered, or false
+// (Gpu::Backend::FullColor). The host image shows them; programs read the
+// 16-bit pixels.
+using HostFullColor = bool (*)(const unsigned char *bits, int width, int height, int stride,
+                               const unsigned *&full, const unsigned short *&written);
+void SetHostFullColor(HostFullColor);
 // Pixels dimensions follow the desktop mode, defaulting to 800x600. Rows
 // are contiguous 32-bit pixels.
 void PixelsSize(int &width, int &height);
