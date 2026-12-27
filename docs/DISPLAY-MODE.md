@@ -75,6 +75,19 @@ the host's size gives way to it, as to one written by
 back gives the desktop back to the host (`AskedRegistryDisplayMode`,
 `src/x86_user_session.cpp`).
 
+## The sizes of the host's screen
+
+Besides its fixed modes the driver offers the size that fills the host's
+screen in full screen, one pixel per point (`OfferHostScreen`), and the same
+screen with larger pixels: one and a half and two points per pixel, rounded
+down to even sizes, unless that is below 800 by 600. On a Mac with 1728 by
+1117 points these are 1728 by 1117 and 1152 by 744; 864 by 558 is too small.
+On a Retina screen a pixel of the guest is then three or four pixels of the
+screen, so the picture stays sharp; on other screens one and a half points
+are smoothed (`Table`, `src/win98_display_modes.h`,
+`tools/test_host_screen_mode.py`). The size the seamless view or `--desktop`
+gives the desktop comes without them.
+
 ## Display Properties of Windows 95
 
 Its Settings page (`DESKCP16.DLL`) changes a mode at once only when nothing
