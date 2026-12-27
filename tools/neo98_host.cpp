@@ -374,10 +374,12 @@ static bool WindowToCanvas(const Layout &layout, int x, int y, int &cx, int &cy)
 }
 // The same for the mouse. In full screen nothing else is beside the picture:
 // a pointer in a bar, or in the last row a rounded picture leaves free, is at
-// the edge of the guest's screen, where games scroll.
+// the edge of the guest's screen, where games scroll. One window shown in full
+// screen out of the seamless view (canvas_crop) does not end at that edge.
 static bool MouseToCanvas(SDL_Window *window, const Layout &layout, int x, int y, int &cx, int &cy)
 {
-    return WindowToCanvas(layout, x, y, cx, cy) || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
+    return WindowToCanvas(layout, x, y, cx, cy) ||
+           (!canvas_crop && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
 }
 static void CanvasToWindow(const Layout &layout, int cx, int cy, int &x, int &y)
 {
