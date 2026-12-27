@@ -372,6 +372,13 @@ static bool WindowToCanvas(const Layout &layout, int x, int y, int &cx, int &cy)
     cy = cy < 0 ? 0 : cy > layout.canvas_h - 1 ? layout.canvas_h - 1 : cy;
     return inside;
 }
+// The same for the mouse. In full screen nothing else is beside the picture:
+// a pointer in a bar, or in the last row a rounded picture leaves free, is at
+// the edge of the guest's screen, where games scroll.
+static bool MouseToCanvas(SDL_Window *window, const Layout &layout, int x, int y, int &cx, int &cy)
+{
+    return WindowToCanvas(layout, x, y, cx, cy) || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN);
+}
 static void CanvasToWindow(const Layout &layout, int cx, int cy, int &x, int &y)
 {
     const auto &g = layout.guest;
@@ -6086,7 +6093,7 @@ int main(int real_argc, char **real_argv)
                     gx = mx; gy = my;
                     GuestToCanvas(gx, gy);
                 } else {
-                    if (!WindowToCanvas(mouse_layout, ev.motion.x, ev.motion.y, gx, gy)) {
+                    if (!MouseToCanvas(window, mouse_layout, ev.motion.x, ev.motion.y, gx, gy)) {
                         host_pointer(false);
                         break;
                     }
@@ -6127,7 +6134,7 @@ int main(int real_argc, char **real_argv)
                 if (ev.type == SDL_MOUSEBUTTONDOWN && state_go_on("a click after the load")) break;
                 if (machine_paused) break;
                 int gx = 0, gy = 0;
-                if (!WindowToCanvas(LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy) &&
+                if (!MouseToCanvas(window, LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy) &&
                     ev.type == SDL_MOUSEBUTTONDOWN)
                     break;
                 const bool scripted = ev.button.which == ScriptMouse;
