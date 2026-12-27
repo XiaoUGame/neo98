@@ -376,10 +376,15 @@ static bool WindowToCanvas(const Layout &layout, int x, int y, int &cx, int &cy)
 // a pointer in a bar, or in the last row a rounded picture leaves free, is at
 // the edge of the guest's screen, where games scroll. One window shown in full
 // screen out of the seamless view (canvas_crop) does not end at that edge.
-static bool MouseToCanvas(SDL_Window *window, const Layout &layout, int x, int y, int &cx, int &cy)
+// A press in a bar is no press at the edge, though: it counts only where the
+// picture is less than one of its own pixels short of the screen.
+static bool MouseToCanvas(SDL_Window *window, const Layout &layout, int x, int y, int &cx, int &cy, bool press)
 {
-    return WindowToCanvas(layout, x, y, cx, cy) ||
-           (!canvas_crop && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+    if (WindowToCanvas(layout, x, y, cx, cy)) return true;
+    if (canvas_crop || !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN)) return false;
+    const auto &g = layout.guest;
+    const int side = layout.window_w - g.x - g.w, below = layout.window_h - g.y - g.h; // the wider of the two bars
+    return !press || (side * layout.canvas_w < g.w && below * layout.canvas_h < g.h);
 }
 static void CanvasToWindow(const Layout &layout, int cx, int cy, int &x, int &y)
 {
@@ -6095,7 +6100,7 @@ int main(int real_argc, char **real_argv)
                     gx = mx; gy = my;
                     GuestToCanvas(gx, gy);
                 } else {
-                    if (!MouseToCanvas(window, mouse_layout, ev.motion.x, ev.motion.y, gx, gy)) {
+                    if (!MouseToCanvas(window, mouse_layout, ev.motion.x, ev.motion.y, gx, gy, false)) {
                         host_pointer(false);
                         break;
                     }
@@ -6136,7 +6141,7 @@ int main(int real_argc, char **real_argv)
                 if (ev.type == SDL_MOUSEBUTTONDOWN && state_go_on("a click after the load")) break;
                 if (machine_paused) break;
                 int gx = 0, gy = 0;
-                if (!MouseToCanvas(window, LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy) &&
+                if (!MouseToCanvas(window, LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy, true) &&
                     ev.type == SDL_MOUSEBUTTONDOWN)
                     break;
                 const bool scripted = ev.button.which == ScriptMouse;
