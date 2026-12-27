@@ -3149,6 +3149,7 @@ int main(int real_argc, char **real_argv)
     unsigned shots = 0, held_vk[256] = {}, held_scan[256] = {};
     int last_mouse_x = -1, last_mouse_y = -1;
     unsigned last_mouse_buttons = 0;
+    unsigned ignored_buttons = 0; // pressed beside the picture: not the guest's until released
     // A guest that calls SetCursorPos moves the pointer of the window with it,
     // the way Win98 moves the real pointer. Without this the next SDL motion
     // event carries the distance between the place the guest put the cursor
@@ -6111,9 +6112,11 @@ int main(int real_argc, char **real_argv)
                 // is the Mac's (seamless_pointer shows whose pointer it is).
                 if (overlay_on && !seamless_takes(gx, gy)) break;
                 host_pointer(!overlay_on);
-                const unsigned buttons = (ev.motion.state & SDL_BUTTON_LMASK ? 1 : 0) |
-                                         (ev.motion.state & SDL_BUTTON_RMASK ? 2 : 0) |
-                                         (ev.motion.state & SDL_BUTTON_MMASK ? 4 : 0);
+                const unsigned reported = (ev.motion.state & SDL_BUTTON_LMASK ? 1 : 0) |
+                                          (ev.motion.state & SDL_BUTTON_RMASK ? 2 : 0) |
+                                          (ev.motion.state & SDL_BUTTON_MMASK ? 4 : 0);
+                ignored_buttons &= reported;
+                const unsigned buttons = reported & ~ignored_buttons;
                 // Only a packet that changes the guest pointer position or a
                 // button is input the guest can answer. A jiggle below one
                 // canvas pixel changes nothing, and counting it as input made
@@ -6141,9 +6144,13 @@ int main(int real_argc, char **real_argv)
                 if (ev.type == SDL_MOUSEBUTTONDOWN && state_go_on("a click after the load")) break;
                 if (machine_paused) break;
                 int gx = 0, gy = 0;
-                if (!MouseToCanvas(window, LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy, true) &&
-                    ev.type == SDL_MOUSEBUTTONDOWN)
-                    break;
+                // A press beside the picture is ignored, and so is its release.
+                const bool ignore = !MouseToCanvas(window, LayoutFor(window, renderer), ev.button.x, ev.button.y, gx, gy, true) &&
+                                    ev.type == SDL_MOUSEBUTTONDOWN;
+                const unsigned ignored = HostMouseButtons::Apply(ignored_buttons, ev.button.button, ignore);
+                const bool released = ignored_buttons & ~ignored && ev.type == SDL_MOUSEBUTTONUP;
+                ignored_buttons = ignored;
+                if (ignore || released) break;
                 const bool scripted = ev.button.which == ScriptMouse;
                 if (overlay_on && seamless_windows && !scripted) break;
                 if (mouse_hold.released) {
