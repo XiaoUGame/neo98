@@ -99,9 +99,11 @@ int WriteHive(const char *path)
     Win98Creg::Writer writer;
     std::vector<unsigned> stack{writer.Key(~0u, "", 0)};
     std::string line;
-    for (int c; !isatty(0) && (c = getchar()) != EOF;)
+    for (bool more = !isatty(0); more;)
     {
-        if (c != '\n') { line.push_back(char(c)); continue; }
+        const int c = getchar();
+        more = c != EOF;   // the last line may end without a newline
+        if (more && c != '\n') { line.push_back(char(c)); continue; }
         char kind = 0, number[16] = {}; std::string name, data = "-";
         const size_t first = line.find(' '), second = line.find(' ', first + 1), third = line.find(' ', second + 1);
         if (first == 1 && second != std::string::npos && second - first - 1 < sizeof number)
@@ -118,6 +120,14 @@ int WriteHive(const char *path)
         line.clear();
     }
     unsigned size = 0; unsigned char *hive = writer.Finish(1, size);
+    // Read back before it is written: the values of one key together can be more than a block of the hive holds.
+    struct Any : Win98Creg::Sink
+    {
+        unsigned Key(unsigned, const char *, unsigned) override { return 0; }
+        bool Value(unsigned, const char *, unsigned, unsigned, const unsigned char *, unsigned) override { return true; }
+    } any;
+    unsigned unused = 0;
+    if (hive && Win98Creg::Read(hive, size, any, unused)) { fprintf(stderr, "The registry does not fit a hive: %s\n", path); return 1; }
     FILE *file = fopen(path, "wb");
     if (!file || !hive || fwrite(hive, 1, size, file) != size || fclose(file)) { fprintf(stderr, "Cannot write the hive %s\n", path); return 1; }
     printf("%s: %u bytes\n", path, size); return 0;

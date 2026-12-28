@@ -1001,6 +1001,8 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
         raise RuntimeError(f"{work} contains a completed installation")
     if reset and work.exists():
         shutil.rmtree(work)
+    if reset:   # and what the setup without QEMU keeps after a refused key (direct_setup.install)
+        shutil.rmtree(work_root / ("direct-" + iso_hash[:16]), ignore_errors=True)
     if state.is_file() and disk.is_file():
         # The installation is done; only the copy into the folder is left.
         return finish()
@@ -1011,8 +1013,6 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
             use_toolkit()
             if not direct_setup.install(iso, folder, work_root, read_product_key(product_key), pinned):
                 raise KeyRejected("Windows did not accept the product key. Check it and try again.")
-            # Not ready before finish_folder has written its own marker: a run that fails in there starts again.
-            (folder / win98_c.MARKER).unlink(missing_ok=True)
             finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
             print(f"Windows 98 ready: drive C: is {folder}", flush=True)
             return 0

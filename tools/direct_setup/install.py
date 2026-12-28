@@ -189,7 +189,10 @@ class Steps:
         shutil.rmtree(source / 'NEOINF'); export = source / 'NEODIR.REG'; export.unlink()
         for path in [*source.glob('.neo98-*'), *(self.spelled(self.spelled(source / 'WINDOWS', 'SYSTEM'), name) for name in ('OEMINFO.INI', 'OEMLOGO.BMP'))]:
             path.unlink(missing_ok=True)   # Neo98's own, written again at each start
-        self.imported(source, os.environ['NEO98_DIRECT_TARGET']); (self.work / 'target-made').touch()   # from here the folder is this run's
+        # From here the folder is this run's (direct_setup.install removes it after a failure): noted before the import,
+        # which may be stopped between making the folder and returning, and only when nobody else has made one meanwhile.
+        if not Path(os.environ['NEO98_DIRECT_TARGET']).exists(): (self.work / 'target-made').touch()
+        self.imported(source, os.environ['NEO98_DIRECT_TARGET'])
         self.need(self.tool('neo98steps.py', os.environ['NEO98_DIRECT_TOOLS'], os.environ['NEO98_DIRECT_TARGET'], os.environ['NEO98_DIRECT_ISO']),
                   'drive C: could not be finished')
 

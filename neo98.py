@@ -533,11 +533,14 @@ def main():
             from tools.setup_win98 import setup
             if args.iso and not args.qemu and (native_app.native_x64() or sys.platform == "darwin"):
                 # The setup without QEMU runs Windows' Setup engine in neo98-cli (tools/direct_setup.py).
-                built = subprocess.run([str(analysis_python()), "-c",
-                                        "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
-                                       cwd=ROOT)
+                try:
+                    built = subprocess.run([str(analysis_python()), "-c",
+                                            "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
+                                           cwd=ROOT).returncode == 0
+                except (subprocess.CalledProcessError, OSError):   # the Python of the build could not be prepared
+                    built = False
                 # Without a runner of these sources the setup is the one in QEMU (an earlier build's is not theirs).
-                args.qemu = args.qemu or built.returncode != 0
+                args.qemu = args.qemu or not built
             return setup(args.iso, args.setup_timeout, args.reset, qemu=args.qemu)
         if args.command == "import-user":
             user_assets(refresh=True)
