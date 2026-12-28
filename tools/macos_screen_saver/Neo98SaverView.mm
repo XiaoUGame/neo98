@@ -12,6 +12,7 @@
 #include <copyfile.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/file.h>
 #include <sys/wait.h>
 #include <string>
 #include <vector>
@@ -24,22 +25,32 @@ namespace Machine
 static HostPicture::Header *header;
 static size_t bytes;
 static pid_t child;
+static int lock = -1;       // held on the picture file, by the host too
+static uint32_t generation; // counts the machines
 static NSString *folder;
 static NSHashTable *views; // the views that show it, not retained
 
 static void Stop()
 {
-    if (child > 0) {
-        kill(child, SIGTERM);
-        bool gone = false;
-        for (int i = 0; i < 50 && !gone; ++i) { gone = waitpid(child, nullptr, WNOHANG) != 0; if (!gone) usleep(10000); }
-        if (!gone) { kill(child, SIGKILL); waitpid(child, nullptr, 0); }
-    }
-    child = 0;
+    const pid_t ending = child;
+    const int held = lock;
+    NSString *left = folder;
     if (header) munmap(header, bytes);
     header = nullptr;
-    if (folder) [NSFileManager.defaultManager removeItemAtPath:folder error:nil];
+    child = 0;
+    lock = -1;
     folder = nil;
+    if (ending > 0) kill(ending, SIGTERM);
+    // The rest waits for the host, so not on the thread of the views.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (ending > 0) {
+            bool gone = false;
+            for (int i = 0; i < 100 && !gone; ++i) { gone = waitpid(ending, nullptr, WNOHANG) != 0; if (!gone) usleep(10000); }
+            if (!gone) { kill(ending, SIGKILL); waitpid(ending, nullptr, 0); }
+        }
+        if (left) [NSFileManager.defaultManager removeItemAtPath:left error:nil];
+        if (held >= 0) close(held);
+    });
 }
 // Two thirds of the display, as Neo98 offers it, when that is big enough.
 static NSSize Desktop(NSSize screen)
@@ -47,24 +58,34 @@ static NSSize Desktop(NSSize screen)
     const int w = int(screen.width) * 2 / 3 & ~1, h = int(screen.height) * 2 / 3 & ~1;
     return w >= 800 && h >= 600 ? NSMakeSize(w, h) : screen;
 }
+// Folders of savers that were killed. The viewer and its host hold a lock on
+// the picture file; it is free only when both are gone.
+static void Sweep()
+{
+    NSFileManager *files = NSFileManager.defaultManager;
+    for (NSString *name in [files contentsOfDirectoryAtPath:NSTemporaryDirectory() error:nil]) {
+        if (![name hasPrefix:@"neo98-saver-"]) continue;
+        NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
+        const int file = open([path stringByAppendingPathComponent:@"picture"].fileSystemRepresentation, O_RDWR | O_CLOEXEC);
+        if (file < 0) continue;
+        if (!flock(file, LOCK_EX | LOCK_NB)) [files removeItemAtPath:path error:nil];
+        close(file);
+    }
+}
 static bool Start(NSBundle *bundle)
 {
     if (child > 0 && waitpid(child, nullptr, WNOHANG) == 0) return true;
     child = 0;
     Stop();
-    // What a killed saver left behind; a day old, so never one that runs.
-    NSFileManager *files = NSFileManager.defaultManager;
-    for (NSString *name in [files contentsOfDirectoryAtPath:NSTemporaryDirectory() error:nil]) {
-        NSString *path = [NSTemporaryDirectory() stringByAppendingPathComponent:name];
-        if ([name hasPrefix:@"neo98-saver-"] && [[files attributesOfItemAtPath:path error:nil].fileModificationDate timeIntervalSinceNow] < -86400)
-            [files removeItemAtPath:path error:nil];
-    }
+    Sweep();
     NSString *source = bundle.infoDictionary[@"Neo98GameMachine"];
     NSString *host = [bundle.bundlePath stringByAppendingPathComponent:@"Contents/Helpers/Neo98.app/Contents/MacOS/Neo98"];
     folder = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"neo98-saver-" stringByAppendingString:NSUUID.UUID.UUIDString]];
     NSString *machine = [folder stringByAppendingPathComponent:@"Saver"], *picture = [folder stringByAppendingPathComponent:@"picture"];
     [NSFileManager.defaultManager createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
-    if (!source || copyfile(source.fileSystemRepresentation, machine.fileSystemRepresentation, nullptr,
+    // The host inherits this file, and the lock with it.
+    lock = open(picture.fileSystemRepresentation, O_RDWR | O_CREAT | O_EXCL | O_SHLOCK, 0600);
+    if (lock < 0 || !source || copyfile(source.fileSystemRepresentation, machine.fileSystemRepresentation, nullptr,
                             COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_CLONE)) { Stop(); return false; }
     const NSSize screen = (NSScreen.screens.firstObject ?: NSScreen.mainScreen).frame.size, desktop = Desktop(screen);
     // The settings of the game machine, for its new place and this display.
@@ -80,13 +101,12 @@ static bool Start(NSBundle *bundle)
     // display does not offer the one wanted.
     const uint32_t one = uint32_t(MAX(screen.width, desktop.width)) * uint32_t(MAX(screen.height, desktop.height)) * 4;
     bytes = HostPicture::Pixels + size_t(one) * 2;
-    const int file = open(picture.fileSystemRepresentation, O_RDWR | O_CREAT | O_TRUNC, 0600);
-    void *at = file >= 0 && !ftruncate(file, off_t(bytes)) ? mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0) : MAP_FAILED;
-    if (file >= 0) close(file);
+    void *at = !ftruncate(lock, off_t(bytes)) ? mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_SHARED, lock, 0) : MAP_FAILED;
     if (at == MAP_FAILED) { Stop(); return false; }
     header = static_cast<HostPicture::Header *>(at);
     header->bytes = one;
     header->magic = HostPicture::Magic;
+    ++generation;
 
     std::vector<std::string> values;
     for (char **e = environ; *e; ++e) if (strncmp(*e, "NEO98_", 6) && strncmp(*e, "SDL_", 4)) values.push_back(*e);
@@ -120,7 +140,9 @@ static void Release(ScreenSaverView *view)
 @end
 @implementation Neo98SaverView {
     CALayer *_picture;
-    uint32_t _shown;
+    uint32_t _shown, _generation; // the frame in the layer, and of which machine
+    CFAbsoluteTime _started, _checked;
+    BOOL _asleep;
 }
 - (instancetype)initWithFrame:(NSRect)frame isPreview:(BOOL)preview
 {
@@ -147,6 +169,12 @@ static void Release(ScreenSaverView *view)
     [super startAnimation];
     if (!Machine::views) Machine::views = [NSHashTable weakObjectsHashTable];
     _shown = 0;
+    _started = _checked = CFAbsoluteTimeGetCurrent();
+    _asleep = NO;
+    [self join];
+}
+- (void)join
+{
     if (Machine::Start([NSBundle bundleForClass:self.class])) [Machine::views addObject:self];
 }
 - (void)stopAnimation
@@ -154,19 +182,45 @@ static void Release(ScreenSaverView *view)
     [super stopAnimation];
     Machine::Release(self);
 }
+// macOS can start a saver once more while it puts it away, and then never
+// stops it. In a session that is not locked a saver ends with the first input,
+// so input after the start means that nobody sees this one. The first seconds
+// do not count: the hand that started it may still move.
+- (BOOL)dismissed
+{
+    if (self.isPreview) return NO;
+    NSDictionary *session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
+    if (!session || [session[@"CGSSessionScreenIsLocked"] boolValue]) return NO;
+    const double idle = CGEventSourceSecondsSinceLastEventType(kCGEventSourceStateCombinedSessionState, kCGAnyInputEventType);
+    return CFAbsoluteTimeGetCurrent() - idle > _started + 3;
+}
+// Once a second: whether the machine is still needed. It ends while the
+// display sleeps and starts again after it.
+- (void)check
+{
+    const CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (now - _checked < 1) return;
+    _checked = now;
+    if ([self dismissed]) { [self stopAnimation]; return; }
+    const BOOL asleep = CGDisplayIsAsleep(CGMainDisplayID()) != 0;
+    if (asleep == _asleep) return;
+    _asleep = asleep;
+    if (asleep) Machine::Release(self);
+    else [self join];
+}
 - (void)layout { [super layout]; _picture.frame = self.layer.bounds; }
 - (void)drawRect:(NSRect)rect { [NSColor.blackColor setFill]; NSRectFill(rect); }
 - (void)animateOneFrame
 {
+    [self check];
     auto *header = Machine::header;
     if (!header) return;
     header->alive.fetch_add(1);
-    const uint32_t frame = header->frame.load(std::memory_order_acquire);
-    if (!frame || frame == _shown) return;
-    const auto size = header->size[frame & 1];
-    const size_t length = size_t(size.width) * size.height * 4;
-    if (!length || length > header->bytes) return;
-    NSData *data = [NSData dataWithBytes:reinterpret_cast<const char *>(header) + HostPicture::Pixels + (frame & 1) * size_t(header->bytes) length:length];
+    if (_generation != Machine::generation) { _generation = Machine::generation; _shown = 0; }
+    if (header->frame.load(std::memory_order_relaxed) == _shown) return;
+    NSMutableData *data = [NSMutableData dataWithLength:header->bytes];
+    struct { uint32_t width, height; } size;
+    if (!HostPicture::Read(*header, _shown, data.mutableBytes, size.width, size.height)) return;
     CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGImageRef image = CGImageCreate(size.width, size.height, 8, 32, size.width * 4, space,
@@ -174,7 +228,6 @@ static void Release(ScreenSaverView *view)
     _picture.contentsScale = self.window.backingScaleFactor ?: 1;
     _picture.frame = self.layer.bounds;
     _picture.contents = (__bridge id)image;
-    _shown = frame;
     CGImageRelease(image);
     CGColorSpaceRelease(space);
     CGDataProviderRelease(provider);

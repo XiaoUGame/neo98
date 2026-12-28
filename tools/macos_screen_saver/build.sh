@@ -8,6 +8,7 @@ set -eu
 machine=${1:?the folder of a game machine}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 [ -f "$machine/settings.ini" ] || { echo "no game machine: $machine" >&2; exit 1; }
+machine=$(cd "$machine" && pwd) # the saver runs in another folder
 [ -d "$root/build/Neo98.app" ] || { echo "build Neo98 first: python3 neo98.py app" >&2; exit 1; }
 name="$(basename "$machine") (Neo98)"
 out="$root/build/$name.saver"
