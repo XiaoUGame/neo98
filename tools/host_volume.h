@@ -549,6 +549,19 @@ class Drive final : public Volume::Backend
         Folder *target_folder = Enter(to.parent, to.parent_host);
         if (!source_folder || !target_folder)
             return 3;
+        // A new spelling changes the entry where it stands: its place in the folder, its alias and what it hides
+        // stay (the layer above keeps the place too, Layered::Rename).
+        if (respelled)
+            for (auto &record : source_folder->records)
+                if (&record == from.record)
+                {
+                    source_folder->spelled.erase(Upper(record.name));
+                    record.name = to.name;
+                    folders.erase(Upper(from.relative));
+                    source_folder->dirty = true;
+                    Save(*source_folder);
+                    return 0;
+                }
         Record moved = *from.record;
         // A directory moved onto the name of a removed tree directory hides
         // the tree there, as one created in its place does.
@@ -1718,7 +1731,9 @@ class Layered final : public Volume::Backend
         Spot from, to;
         if (!Resolve(source, from) || from.root || from.index < 0 || !Resolve(destination, to) || to.root)
             return 2;
-        if (to.index >= 0)
+        // A new spelling of its own name, as in Drive::Rename: the entry stays where it is, under the layer's name.
+        const bool respelled = to.index >= 0 && to.parent == from.parent && to.index == from.index;
+        if (to.index >= 0 && !respelled)
             return 183;
         const Item item = views[from.parent].items[size_t(from.index)];
         const bool directory = (item.attributes & 16) != 0;
@@ -1729,8 +1744,10 @@ class Layered final : public Volume::Backend
         // The entry has to lie in the layer before it can move there.
         if (const U error = !item.lower ? 0u : directory ? RaiseTree(from.relative) : item.upper ? 0u : Raise(from.relative))
             return error;
-        const U error = upper.Rename(Absolute(from.relative).c_str(), Absolute(to.relative).c_str());
-        if (!error && item.lower)
+        // Resolve names an entry that exists as it is spelled now; the new spelling is the caller's.
+        const std::string target = respelled ? Join(to.parent_relative, Drive::Leaf(destination)) : to.relative;
+        const U error = upper.Rename(Absolute(from.relative).c_str(), Absolute(target).c_str());
+        if (!error && item.lower && !respelled)
             upper.Remove(Absolute(from.relative).c_str(), directory, true);
         Touched(from.parent_relative, directory);
         Touched(to.parent_relative, directory);
