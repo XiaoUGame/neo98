@@ -464,8 +464,13 @@ private:
     unsigned input_head = 0, input_count = 0;
     void EnqueueInput(const User::InputPacket &);
     void DrainInput();
-    bool InputPending() const;
-    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum) const;
+    bool ReadsInput(unsigned thread_id, unsigned since);
+    bool InputUnread();
+    bool InputForStoppedThread(const User::InputPacket &);
+    int NextInput();
+    bool InputPending() { return NextInput() >= 0; }
+    unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
+    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
     void RoutePacket(unsigned offset);
     unsigned InputThread();
     unsigned input_thread = 0;

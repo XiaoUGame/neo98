@@ -744,10 +744,15 @@ struct InputPacket
     // The hot keys and the Windows key were looked at when the key happened
     // (User::KeyEventHotKeys); the routing does not look again.
     bool hot_keys_done = false;
+    // The wake bits a wait or a look at the queue has seen while the packet
+    // was held back (Application::WaitQueueStatus).
+    unsigned wait_observed = 0;
     unsigned host_window = 0;
     unsigned char state[256] = {};
 };
 void* InputContext(const InputPacket&);
+// The window a packet goes to by the capture and the focus of this moment, or 0.
+HWND InputTarget(const InputPacket&);
 // A key straight into the queue of a window's thread, past the routing (the
 // confirmation box of the accessibility hot keys while it holds the others).
 bool PostKeyInput(const InputPacket &, unsigned hwnd);
@@ -774,7 +779,9 @@ void SetInputBlocked(unsigned thread);
 void NoteQueueRead(unsigned thread, unsigned long long now);
 // A button or key message of process `pid` that USER handed to a queue and
 // the program has not retrieved yet.
-bool HardwareInputUnread(unsigned pid);
+// `reads` answers whether a thread can still take the press or key that lies
+// in its queue since the given time (SystemTime).
+bool HardwareInputUnread(unsigned pid, bool (*reads)(void *context, unsigned thread, unsigned since), void *context);
 bool MouseMovePending();
 // A window of the top level appeared, went, moved or changed its size since
 // the last call: the input wants a move at the pointer's place.
