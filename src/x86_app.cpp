@@ -4947,7 +4947,7 @@ bool Application::RunTurn(unsigned index, unsigned &remaining)
     unsigned allowance = budget;
     state = Running;
     const auto quantum_began = Now();
-    ++turns_running;
+    ++turns_running; ++turns_total;
     t.fiber->Resume();
     --turns_running;
     AccountThreadQuantum(index, quantum_began);
@@ -4963,6 +4963,7 @@ bool Application::RunTurn(unsigned index, unsigned &remaining)
     return true;
 }
 unsigned Application::turns_running = 0;
+unsigned long long Application::turns_total = 0;
 unsigned long long Application::handoff_round = 0;
 Application *Application::handoff_sender = nullptr;
 unsigned Application::handoff_sender_thread = 0;

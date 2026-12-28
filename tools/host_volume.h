@@ -56,6 +56,16 @@
 
 namespace HostVolume
 {
+// NEO98_VOLUME_KB=n: every drive answers as a volume of n KB, three quarters of it free where the host has that much.
+// The setup without QEMU (tools/direct_setup) installs on a disk of the size the one of a QEMU machine had: programs
+// derive settings from the size (Internet Explorer the limits of its cache).
+inline void Sized(unsigned long long &total, unsigned long long &available)
+{
+    static const unsigned long long size = getenv("NEO98_VOLUME_KB") ? strtoull(getenv("NEO98_VOLUME_KB"), nullptr, 10) * 1024 : 0;
+    if (!size) return;
+    total = size; available = std::min(available, size / 4 * 3);
+}
+
 using U = unsigned;
 inline U Fold(U c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
 inline std::string Upper(const std::string &text)
@@ -681,6 +691,7 @@ class Drive final : public Volume::Backend
             return;
         total = (unsigned long long)info.f_blocks * info.f_frsize;
         available = (unsigned long long)info.f_bavail * info.f_frsize;
+        Sized(total, available);
     }
     const char *Label() override { return label.c_str(); }
     bool SetLabel(const char *text) override
@@ -1795,6 +1806,7 @@ class Layered final : public Volume::Backend
         }
         total = (unsigned long long)info.f_blocks * info.f_frsize;
         available = (unsigned long long)info.f_bavail * info.f_frsize;
+        Sized(total, available);
     }
     const char *Label() override
     {

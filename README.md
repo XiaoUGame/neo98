@@ -75,7 +75,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup works the same way as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. On Linux it needs no virtual machine: Windows' own Setup engine runs inside Neo98, and the installation takes about a minute. `--setup-qemu` opens the setup that installs in a QEMU machine instead, as on the Mac. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
@@ -152,7 +152,7 @@ On Ubuntu 24.04:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr \
+    qemu-system-x86 mtools cabextract tesseract-ocr nasm \
     libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers
 git clone https://github.com/horvath456/neo98.git
 cd neo98
