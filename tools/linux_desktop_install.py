@@ -10,7 +10,7 @@ import sys
 MIME_TYPES = ('application/x-ms-dos-executable', 'application/x-msdownload', 'application/x-dosexec',
               'application/vnd.microsoft.portable-executable', 'application/x-ms-ne-executable',
               'application/x-ms-shortcut', 'application/x-neo98-pif', 'application/x-bat',
-              'text/x-msdos-batch', 'application/x-cd-image', 'application/x-cue')
+              'text/x-msdos-batch', 'application/x-cd-image', 'application/x-cue', 'application/x-nrg')
 
 
 def quote(value):

@@ -2637,13 +2637,11 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
         if (!extra.letter || extra.letter == 'C')
             continue;
         const bool writable = !extra.cdrom && !extra.readonly;
-        // --cdrom with a CUE sheet or an ISO file mounts the image: its data
+        // --cdrom with a CUE, NRG or ISO file mounts the image: its data
         // track is the drive, its audio tracks play through MSCDEX
         // (tools/host_cd_image.h).
         const std::string path = extra.directory ? extra.directory : "";
-        const bool image = extra.cdrom && path.size() > 4 &&
-                           (!strcasecmp(path.c_str() + path.size() - 4, ".cue") ||
-                            !strcasecmp(path.c_str() + path.size() - 4, ".iso"));
+        const bool image = extra.cdrom && HostCdImage::IsImage(path);
         if (image)
         {
             static HostCdImage::Image images[4];
