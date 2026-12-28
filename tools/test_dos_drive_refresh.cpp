@@ -68,6 +68,7 @@ int main(int argc, char **argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     assert(!strcmp(program, "WAIT"));
+    ended(start("G:\\", "EXTERR.COM"), 47);
     // A second Finder-open mounts H: while the first DOS game still runs.
     drives[1] = {'H', argv[1], false};
     HostDosVm::Install(nullptr, drives, 2);

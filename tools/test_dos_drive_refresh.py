@@ -41,6 +41,13 @@ folder = out / 'cd.iso'
 (folder / 'WIN98').mkdir(parents=True, exist_ok=True)
 for name, data in entries:
     (folder / 'WIN98' / name).write_bytes(data)
+# Close an invalid handle (error 6), then probe a missing destination as
+# COMMAND.COM's COPY does (AX=716Ch, BX=1040h, DX=0101h). Expect carry and
+# error 2, then 2 again from AH=59h, not the preceding error 6.
+(first / 'EXTERR.COM').write_bytes(bytes.fromhex('bbffffb43ecd21732c83f8067527'
+                                               'bb401031c9ba0101be3a01b86c71cd21731583f8027510'
+                                               '31dbb459cd2183f8027505b82f4ccd21b8014ccd21')
+                                  + b'G:\\ABSENT.BIN\0')
 (first / 'WAIT.COM').write_bytes(bytes.fromhex('b400cd16b8074ccd21'))
 (first / 'DONE.COM').write_bytes(bytes.fromhex('b82a4ccd21'))
 (second / 'DONE.COM').write_bytes(bytes.fromhex('b82b4ccd21'))
