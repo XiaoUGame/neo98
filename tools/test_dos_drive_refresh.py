@@ -21,6 +21,11 @@ second.mkdir(exist_ok=True)
 # AX=5AD8h and BX=ADADh. WRITE.COM returns the DOS create error, or 0.
 entries = [('DISC.COM', bytes.fromhex('b80b15b90300cd2f3dd85a750b81fbadad7505b82c4ccd21b8014ccd21')),
            ('WRITE.COM', bytes.fromhex('ba110131c9b43ccd21720231c0b44ccd21') + b'NEW.TXT\0')]
+# PAIR.COM asks MSCDEX about both F: and G: and exits with 46 only if
+# both calls return the same exact signature checked by DISC.COM.
+entries.append(('PAIR.COM', bytes.fromhex('b80b15b90500cd2f3dd85a751e81fbadad7518'
+                                         'b80b15b90600cd2f3dd85a750b81fbadad7505'
+                                         'b82e4ccd21b8014ccd21')))
 # COMMAND.COM uses the Windows 98 long-name search even for 8.3 files.
 # INT 21h AX=714Eh: find the on-disc program from another drive.
 (first / 'FIND.COM').write_bytes(bytes.fromhex('b84e71b93700ba1e01be0100bf0002f9cd217205b82d4ccd21b8014ccd21')
