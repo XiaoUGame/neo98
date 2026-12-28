@@ -412,7 +412,7 @@ class Application final : private Pe32::AddressSpace
     unsigned ProcessApi(ApiName, const unsigned *);
     struct LegacyProcessEnvironment;
     unsigned LegacyProcessApi(ApiName, const unsigned *);
-    unsigned LaunchChild(const unsigned *, const char *, const char *);
+    unsigned LaunchChild(const unsigned *, const char *, const char *, bool oem);
     Win98PathFamily::State *ProcessFileState();
     static void ReferenceChild(unsigned);
     static void ReleaseChild(unsigned);

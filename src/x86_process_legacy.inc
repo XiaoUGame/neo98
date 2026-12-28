@@ -36,7 +36,9 @@ struct Application::LegacyProcessEnvironment {
  void UnlockStartup(){app.CrtLock(false);}
  unsigned LastError(){return app.last_error;}
  void ReleaseMode(){if(path_locked){path_locked=false;app.KernelPathLock(false,0);}}
- unsigned ConvertInput(unsigned,unsigned){app.last_error=50;return 0;}
+ // WinExec forwards its command and GetCurrentDirectoryA result to
+ // CreateProcessA in the caller's mode. Convert both there, only once.
+ unsigned ConvertInput(unsigned p,unsigned){return p;}
  void FreeInput(unsigned,unsigned){}
  unsigned GetDirectory(unsigned n,unsigned out){unsigned a[]={n,out};return app.KernelPathApi("GetCurrentDirectoryA",a);}
  unsigned SetDirectory(unsigned name){return app.KernelPathApi("SetCurrentDirectoryA",&name);}
@@ -134,7 +136,7 @@ unsigned Application::LegacyProcessApi(ApiName name,const unsigned*a){
   return Win98ProcessLegacy::LoadModule(e,a[0],a[1]);
  }
  KernelPathLock(true,0);e.path_locked=true;if(state==Failed||state==Exited)return 0;
- auto*mode=ProcessFileState();if(!mode)return 0;if(mode->process_flags&0x40){last_error=50;return 0;}
+ auto*mode=ProcessFileState();if(!mode)return 0;
  mode->thread_flags=threads[current_thread].file_api_flags;
  return Win98ProcessLegacy::WinExec(e,*mode,a[0],a[1]);
 }
