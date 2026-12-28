@@ -24,6 +24,7 @@
 #include "host_comm.h"
 #include "host_dos_vm.h"
 #include "host_pacing.h"
+#include "host_picture.h"
 #include "host_hang.h"
 #include "host_mouse_buttons.h"
 #include "host_wheel.h"
@@ -2389,7 +2390,9 @@ int main(int real_argc, char **real_argv)
         fflush(stdout);
     };
     follow_monitor(refresh != HostRefresh::Usual);
-    if (HostMenu::Install()) {
+    // A host that only makes a picture for another program has no menu; in
+    // the sandbox of a screen saver AppKit would end it here.
+    if (!HostPicture::Wanted() && HostMenu::Install()) {
         HostSeamless::WatchScroll();
         menu_state.scale = scale;
         menu_state.fullscreen = fullscreen;
@@ -6404,6 +6407,8 @@ int main(int real_argc, char **real_argv)
                                       !User::ScreenModeActive() && !User::ExclusiveMode()
                                           ? User::FindWindow("Shell_TrayWnd", nullptr) : 0);
             const auto *pixels = frame_pixels(a, frame_w, frame_h, &text_view);
+            if (pixels) HostPicture::Show(pixels, frame_w, frame_h);
+            if (HostPicture::Abandoned()) { printf("NEO98 HOST picture: the viewer has gone\n"); fflush(stdout); running = false; }
             // Alt+Enter or "Full screen" of a DOS window in the seamless
             // view: that window alone over the display, and back.
             unsigned asked = 0;
