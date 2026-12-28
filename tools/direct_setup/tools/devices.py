@@ -10,9 +10,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent)); import mkpid
 def run(tree, exe, command, limit):
     env = dict(os.environ, NEO98_SETTINGS_DIR=str(tree / 'cfg'), NEO98_LOG_TO_FILE='0', SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy')
-    return subprocess.run([os.environ['NEO98_DIRECT_CLI'], '--drive-c', str(tree / 'C'), '--cdrom', os.environ['NEO98_DIRECT_ISO'],
+    done = subprocess.run([os.environ['NEO98_DIRECT_CLI'], '--drive-c', str(tree / 'C'), '--cdrom', os.environ['NEO98_DIRECT_ISO'],
                            '--exe', exe, '--command', command, '--time-limit', str(limit), '--screenshot', str(tree / 'devices.png')],
                           env=env, capture_output=True, text=True, errors='replace', timeout=limit + 60)
+    if done.returncode: sys.exit(f'{command}: neo98-cli ended with {done.returncode}\n{done.stdout[-2000:]}{done.stderr[-2000:]}')
+    return done
 def main():
     tree = Path(sys.argv[1]); drive = tree / 'C'; limit = int(sys.argv[2]) if len(sys.argv) > 2 else 180
     machine = Path(__file__).parent.parent / 'machine.reg'

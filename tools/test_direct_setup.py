@@ -3,6 +3,7 @@
 """Setup installs from an ISO without QEMU where the build has a neo98-cli, and in QEMU only otherwise or when asked."""
 import contextlib
 import io
+import os
 import struct
 import subprocess
 import sys
@@ -55,7 +56,9 @@ class DirectSetupTest(unittest.TestCase):
             # main(): the work folder of a refused key stays for the next run, an unfinished one of QEMU goes.
             work = Path(temporary) / 'w'; (work / 'direct-0/flat').mkdir(parents=True); (work / 'direct-0/seeded').touch(); (work / 'qemu-0').mkdir()
             iso = Path(temporary) / 'cd.iso'
-            with patch.object(setup_win98, 'setup', side_effect=setup_win98.KeyRejected('no')), patch.object(setup_win98.sys, 'stdin', io.StringIO(KEY + '\n')), \
+            # main() changes PATH and the SIGTERM handler: neither may stay for the tests after this one.
+            with patch.dict(os.environ), patch('signal.signal'), \
+                 patch.object(setup_win98, 'setup', side_effect=setup_win98.KeyRejected('no')), patch.object(setup_win98.sys, 'stdin', io.StringIO(KEY + '\n')), \
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(setup_win98.main(['--user', '--iso', str(iso), '--target', temporary + '/c', '--work', str(work), '--key-stdin']), 3)
             self.assertTrue((work / 'direct-0/flat').is_dir()); self.assertFalse((work / 'qemu-0').exists())

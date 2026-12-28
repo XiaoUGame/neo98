@@ -32,7 +32,8 @@ COMMANDS = ('cabextract', 'nasm')
 def cli():
     """neo98-cli: NEO98_CLI, the one of the package this script lies in (Linux: usr/bin, Mac: Contents/MacOS), or the
     one of a build. None: this build has none."""
-    for path in (os.environ.get('NEO98_CLI'), TOOLS.parents[3] / 'bin/neo98-cli', TOOLS.parents[2] / 'MacOS/neo98-cli',
+    package = TOOLS.parent.parent.parent   # .parent, not parents[n]: a checkout may lie right below the root
+    for path in (os.environ.get('NEO98_CLI'), package.parent / 'bin/neo98-cli', package / 'MacOS/neo98-cli',
                  TOOLS.parent / 'build/native-app/neo98-cli'):
         if path and Path(path).is_file():
             return Path(path)
@@ -105,8 +106,10 @@ def install(iso, folder, work_root, key, record):
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 
     def discard():
-        shutil.rmtree(work, ignore_errors=True); shutil.rmtree(folder, ignore_errors=True)
-        win98_c.journal(folder).unlink(missing_ok=True)
+        # The folder only when this run made it (install.py notes that): one that appeared meanwhile is somebody's.
+        if (work / 'target-made').is_file():
+            shutil.rmtree(folder, ignore_errors=True); win98_c.journal(folder).unlink(missing_ok=True)
+        shutil.rmtree(work, ignore_errors=True)
     # An empty folder, or what an attempt that did not end left there, makes way (setup_win98 has refused any other).
     if win98_c.ready(folder) or setup_win98.foreign_folder(folder): raise RuntimeError(f'{folder} is in use')
     shutil.rmtree(folder, ignore_errors=True); win98_c.journal(folder).unlink(missing_ok=True)

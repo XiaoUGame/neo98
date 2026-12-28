@@ -12,6 +12,12 @@ LDID = {10: 'WINDOWS', 11: 'WINDOWS/SYSTEM', 12: 'WINDOWS/SYSTEM/IOSUBSYS', 13: 
         18: 'WINDOWS/HELP', 20: 'WINDOWS/FONTS', 21: 'WINDOWS/SYSTEM/VIEWERS', 22: 'WINDOWS/SYSTEM/VMM32',
         23: 'WINDOWS/SYSTEM/COLOR', 24: '', 25: 'WINDOWS', 26: 'WINDOWS', 28: '', 30: '', 31: '', 34: 'WINDOWS'}
 
+def inside(path):
+    """The path, when it stays on the drive: an INF of a changed CD could name a place above it."""
+    if '..' in path.replace('\\', '/').split('/'): sys.exit(f'An INF names a place outside drive C:: {path}')
+    return path
+
+
 class Plan:
     def __init__(self, flat):
         self.flat = Path(flat)
@@ -45,6 +51,7 @@ class Plan:
         lines += [line(n, v) for n, v in sorted(short.items()) if n > 25] + ['[L.Reg]'] + [line(n, v) for n, v in sorted(long.items())]
         return '\r\n'.join(lines) + '\r\n'
     def resolve(self, path):
+        inside(path)
         """A path with every component given its name after the renames of Windows (RenameFiles)."""
         out = []
         for part in [x for x in path.replace('\\', '/').split('/') if x]:
@@ -63,7 +70,7 @@ class Plan:
             data = inf.expand(f[4], ldid=lambda n: 'C:/' + self.ldid.get(n, '?'))
             if not name: self.rename_dir[group] = self.resolve(data.replace('C:', '')); continue
             if group in self.rename_dir and data.split(',')[0]:
-                new = data.split(',')[0]; folder = self.rename_dir[group].lower()
+                new = inside(data.split(',')[0]); folder = self.rename_dir[group].lower()
                 self.renamed[(folder, name.lower())] = new; self.canon[(folder, new.lower())] = new; self.long.add((folder, new.lower()))   # the long name wins
     def directory(self, inf, section):
         dirs = {k.lower(): f for k, f in inf.items('DestinationDirs') if k}
@@ -87,7 +94,7 @@ class Plan:
         directory = self.directory(inf, section)
         if directory is None: return
         if source.lower() not in self.source: self.missing.append((inf.name, section, source)); return
-        path = (directory + '/' + target).strip('/')
+        path = inside((directory + '/' + target).strip('/'))
         self.files[path.lower()] = (path, source.lower(), inf.name, section)
     FILE_KEYS = ('copyfiles', 'delfiles', 'renfiles')
     def winver_inf(self):

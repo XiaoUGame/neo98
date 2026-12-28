@@ -113,7 +113,8 @@ int WriteHive(const char *path)
         if (kind == 'K' && unsigned(atoi(number)) >= 1 && unsigned(atoi(number)) <= stack.size())
         { stack.resize(unsigned(atoi(number))); stack.push_back(writer.Key(stack.back(), name.data(), unsigned(name.size()))); }
         else if (kind == 'V')
-        { const std::string value = bytes(data); writer.Value(stack.back(), name.data(), unsigned(name.size()), unsigned(atoi(number)), value.data(), unsigned(value.size())); }
+        { const std::string value = bytes(data); if (!writer.Value(stack.back(), name.data(), unsigned(name.size()), unsigned(atoi(number)), value.data(), unsigned(value.size())))
+          { fprintf(stderr, "The hive cannot hold the value %s (%zu bytes)\n", name.c_str(), value.size()); return 1; } }
         line.clear();
     }
     unsigned size = 0; unsigned char *hive = writer.Finish(1, size);

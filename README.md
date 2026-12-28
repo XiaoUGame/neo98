@@ -137,7 +137,7 @@ Some limits you should know about:
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
+brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract nasm
 git clone https://github.com/horvath456/neo98.git
 cd neo98
 python3 neo98.py app

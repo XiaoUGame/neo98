@@ -1011,6 +1011,8 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
             use_toolkit()
             if not direct_setup.install(iso, folder, work_root, read_product_key(product_key), pinned):
                 raise KeyRejected("Windows did not accept the product key. Check it and try again.")
+            # Not ready before finish_folder has written its own marker: a run that fails in there starts again.
+            (folder / win98_c.MARKER).unlink(missing_ok=True)
             finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
             print(f"Windows 98 ready: drive C: is {folder}", flush=True)
             return 0

@@ -33,7 +33,7 @@ The app has its setup assistant. When you work from the command line, the
 same installation runs with:
 
 ```sh
-brew install qemu mtools cabextract tesseract
+brew install qemu mtools cabextract tesseract nasm
 python3 neo98.py setup --iso '/path/to/Windows 98 Second Edition.iso'
 ```
 
