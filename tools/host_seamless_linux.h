@@ -33,7 +33,7 @@ class Seamless
         std::vector<HostSeamless::Rect> shape;
         bool listed = false, minimized = false;
         int width = 0, height = 0;
-        unsigned identity_checked = 0;
+        unsigned identity_checked = 0, identity_announced = 0;
         std::string identity_class;
         std::vector<unsigned> identity_icon;
         int icon_width = 0, icon_height = 0;
@@ -223,9 +223,14 @@ class Seamless
             char path[PATH_MAX] = {};
             X86::Application::HostWindowProgramPath(native.item.id, path, sizeof path);
             std::string name = program[0] ? LinuxDock::Ensure(path[0] ? path : program, program, w, h, picture) : "Neo98";
-            if (name != native.identity_class)
+            const unsigned announced = LinuxDock::Announcements(name);
+            if (name != native.identity_class || announced > native.identity_announced)
             {
-                XClassHint hint{const_cast<char *>(name.c_str()), const_cast<char *>(name.c_str())};
+                // Only a class that changes makes the shell look again, so
+                // the instance alternates; the class is what it looks up.
+                std::string instance = announced % 2 ? name + "-window" : name;
+                native.identity_announced = announced;
+                XClassHint hint{instance.data(), const_cast<char *>(name.c_str())};
                 XSetClassHint(info.info.x11.display, info.info.x11.window, &hint);
                 native.identity_class = name;
                 if (native.item.desktop)
