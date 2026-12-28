@@ -128,7 +128,8 @@ static bool seed_manifest(const char *path)
 // The picture the window shows and its size. USER's host frame has the size
 // of the desktop mode (User::PixelsSize); the text view of a console is
 // 800x600, and a display in power saving is black in the frame's size.
-static const unsigned char *frame_pixels(X86::Application *app, int &width, int &height, bool *text = nullptr)
+static const unsigned char *frame_pixels(X86::Application *app, int &width, int &height, bool *text = nullptr,
+                                         bool immediate = false)
 {
     User::PixelsSize(width, height);
     const auto *console = app ? reinterpret_cast<const unsigned char *>(app->ConsolePixels()) : nullptr;
@@ -137,7 +138,7 @@ static const unsigned char *frame_pixels(X86::Application *app, int &width, int 
         if (!User::DisplayPower()) { width = 800; height = 600; }
         return console;
     }
-    return User::Pixels();
+    return immediate ? User::PresentationPixels() : User::Pixels();
 }
 static bool screenshot(const char *path,X86::Application *app)
 {
@@ -2229,6 +2230,17 @@ int main(int real_argc, char **real_argv)
     // The rasterizer behind the Direct3D HAL of the display driver.
     auto *gpu_backend = HostGpu::Install();
     X86::Application::SetGpuBackend(gpu_backend);
+#if defined(__APPLE__) && defined(__aarch64__)
+    if (gpu_backend)
+        User::SetHostScanoutProvider(gpu_backend, [](void *context, const unsigned char *bits, bool read) {
+            auto *gpu = static_cast<Gpu::Backend *>(context);
+            if (!read) return gpu->CanScanout(bits);
+            Gpu::Surface s;
+            s.bits = const_cast<unsigned char *>(bits);
+            gpu->Sync(s, false);
+            return true;
+        }, HostMetal::ScanoutPixels);
+#endif
     // The sockets of the host under the native WSOCK2.VXD.
     static HostNet::PosixSockets net;
     if (!net.ConfigureListen(net_listen)) {
@@ -6403,7 +6415,13 @@ int main(int real_argc, char **real_argv)
             User::SetHostHiddenWindow(seamless && !seamless_taskbar && !zoomed &&
                                       !User::ScreenModeActive() && !User::ExclusiveMode()
                                           ? User::FindWindow("Shell_TrayWnd", nullptr) : 0);
-            const auto *pixels = frame_pixels(a, frame_w, frame_h, &text_view);
+            bool immediate = false;
+#if defined(__APPLE__) && defined(__aarch64__)
+            // Only the synchronous SDL upload can borrow a scanout. No
+            // guest calls or window-specific composition in this path.
+            immediate = !seamless && !overlay_on && !zoomed && !machine_paused;
+#endif
+            const auto *pixels = frame_pixels(a, frame_w, frame_h, &text_view, immediate);
             // Alt+Enter or "Full screen" of a DOS window in the seamless
             // view: that window alone over the display, and back.
             unsigned asked = 0;
