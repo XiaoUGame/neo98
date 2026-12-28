@@ -651,7 +651,7 @@ static bool SwapMedium(X86::Application &app, char letter, const std::string &pa
             return true;
         }
         Volume::Mount(letter, drive, cdrom ? Volume::Cdrom : Volume::Fixed, writable);
-        CdAudio::Insert(letter, nullptr);
+        HostCdDisc::Insert(letter, cdrom ? path : std::string());
     } else {
         Volume::Mount(letter, nullptr, cdrom ? Volume::Cdrom : Volume::Fixed, false);
         CdAudio::Insert(letter, nullptr);
