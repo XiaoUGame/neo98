@@ -288,6 +288,13 @@ unsigned Application::FindModule(const char *input)
         if (modules[i].kind && !modules[i].unloading &&
             Same(absolute ? path : name, absolute ? modules[i].path : Leaf(modules[i].path)))
             return i;
+    // The same file under its short or its long names is the same module: GetModuleFileName answers with the
+    // long path whatever the program loaded.
+    unsigned wanted = 0, held = 0;
+    if (absolute && !files.store.Lookup(path, wanted))
+        for (unsigned i = 0; i < module_watermark; ++i)
+            if (modules[i].kind && !modules[i].unloading && !files.store.Lookup(modules[i].path, held) && held == wanted)
+                return i;
     return Missing;
 }
 // The DLLs built for ARM64 that stand in for a system file whose original is
