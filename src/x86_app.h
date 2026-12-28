@@ -190,7 +190,9 @@ class Application final : private Pe32::AddressSpace
     unsigned ConsoleInputSpace() const;
     unsigned ConsoleCodePage();
     void EndConsoleInput();
-    State Pump(unsigned slices = 32);
+    // A host following the guest refresh can display a completed frame
+    // before another guest turn in the same batch replaces it.
+    State Pump(unsigned slices = 32, bool yield_on_frame = false);
     static void PumpChildren(unsigned slices = 8);
     static unsigned LiveChildren();
     // Called for every child process right after its image started; a host
@@ -249,6 +251,9 @@ class Application final : private Pe32::AddressSpace
     // Pictures the display driver put on the screen: flips, and blits into
     // the primary surface (a game in a window). A frame counter for tests.
     unsigned HalPresents() const { return hal_presents; }
+    // A host may present a synchronized flip immediately. The display's
+    // retrace clock is shared by all programs, including shell children.
+    static unsigned PacedFrameSerial() { return paced_frame_serial; }
     // Progress the host can see from outside: API calls, plus the turns of a
     // DOS machine's loop, which runs DOSBox natively and calls no API while a
     // DOS program has the keyboard, and the turns of a modal loop of USER
@@ -1649,6 +1654,7 @@ private:
     unsigned DciBeginAccess(unsigned surface, int x, int y, int dx, int dy);
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
+    static inline unsigned paced_frame_serial = 0;
     void PaceFrame();                        // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);
