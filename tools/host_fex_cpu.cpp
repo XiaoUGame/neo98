@@ -96,7 +96,10 @@ uint64_t CycleOffset()
 }
 
 // Live processors, for the signal handler to find the window a fault lies in.
-constexpr unsigned MaxCpus = 64;
+// The 72 processes a session has room for can each have a second one, the
+// TrueType machine. A process that finds no place here does not start, and
+// CreateProcess calls its image bad.
+constexpr unsigned MaxCpus = 160;
 std::atomic<FexCpu *> live[MaxCpus];
 thread_local FexCpu *running = nullptr;
 struct sigaction previous_segv, previous_bus;
