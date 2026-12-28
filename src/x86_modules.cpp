@@ -284,9 +284,16 @@ unsigned Application::FindModule(const char *input)
         const char *leaf = Leaf(name);
         memmove(name, leaf, strlen(leaf) + 1);
     }
+    // By the capitals of a file name, those above 127 too: GetModuleFileName answers M\xdcLLER.DLL for m\xfcller.dll.
+    const auto same = [](const char *a, const char *b) {
+        for (; *a && *b; ++a, ++b)
+            if (Win98ShortAlias::NameFold((unsigned char)*a) != Win98ShortAlias::NameFold((unsigned char)*b))
+                return false;
+        return *a == *b;
+    };
     for (unsigned i = 0; i < module_watermark; ++i)
         if (modules[i].kind && !modules[i].unloading &&
-            Same(absolute ? path : name, absolute ? modules[i].path : Leaf(modules[i].path)))
+            same(absolute ? path : name, absolute ? modules[i].path : Leaf(modules[i].path)))
             return i;
     // The same file under its short or its long names is the same module: GetModuleFileName answers with the
     // long path whatever the program loaded.

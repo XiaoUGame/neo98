@@ -511,7 +511,8 @@ class Drive final : public Volume::Backend
             return 2;
         // A new spelling of its own name (bubbles.bmp to Bubbles.bmp, what GRPCONV does with a line of
         // RenameFiles) is no other entry in the way.
-        const bool respelled = to.record == from.record;
+        // Its own 8.3 alias as the new name is another name, not a spelling: that one stays in the way.
+        const bool respelled = to.record == from.record && Upper(Leaf(destination)) == Upper(from.record->name);
         if (to.record && !to.record->tombstone && !respelled)
             return 183;
         if (to.record)
@@ -1732,7 +1733,8 @@ class Layered final : public Volume::Backend
         if (!Resolve(source, from) || from.root || from.index < 0 || !Resolve(destination, to) || to.root)
             return 2;
         // A new spelling of its own name, as in Drive::Rename: the entry stays where it is, under the layer's name.
-        const bool respelled = to.index >= 0 && to.parent == from.parent && to.index == from.index;
+        const bool respelled = to.index >= 0 && to.parent == from.parent && to.index == from.index &&
+                               Upper(Drive::Leaf(destination)) == Upper(views[from.parent].items[size_t(from.index)].name);
         if (to.index >= 0 && !respelled)
             return 183;
         const Item item = views[from.parent].items[size_t(from.index)];
