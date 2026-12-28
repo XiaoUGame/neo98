@@ -6923,6 +6923,8 @@ int main(int real_argc, char **real_argv)
             // Without a screen nobody can close the window, and the deadline
             // of a run counts here as well.
             if (const char *video = SDL_GetCurrentVideoDriver(); video && !strcmp(video, "dummy")) running = false;
+            // Nor does a viewer get to see one.
+            if (HostPicture::Wanted()) running = false;
             // MS-DOS mode ends with its program (`exit`, `win`): Windows
             // boots again, as WIN.COM starts it.
             if (X86::Application::DosModeBoot()) {

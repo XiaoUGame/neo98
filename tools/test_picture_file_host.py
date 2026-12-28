@@ -14,7 +14,6 @@ from pathlib import Path
 import argparse
 import mmap
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -26,6 +25,9 @@ sys.path[:0] = [str(ROOT / 'tools'), str(ROOT)]
 parser = argparse.ArgumentParser()
 parser.add_argument('--host', type=Path, help='a host that is already built')
 args = parser.parse_args()
+if sys.platform != 'darwin':
+    print('SKIP: the picture file is the macOS host\'s (tools/neo98_host.cpp)')
+    sys.exit(77)
 windows = Path(os.environ.get('NEO98_WIN98_ROOT', ''))
 if not os.environ.get('NEO98_WIN98_ROOT') or not (windows / 'WINDOWS').is_dir():
     print('SKIP: NEO98_WIN98_ROOT names no Windows 98 drive')
@@ -61,10 +63,7 @@ def ends(process, seconds):
 
 with tempfile.TemporaryDirectory(prefix='neo98-picture-') as name:
     folder = Path(name)
-    if sys.platform == 'darwin':
-        subprocess.run(['/bin/cp', '-c', '-R', str(windows), str(folder / 'c')], check=True)
-    else:
-        shutil.copytree(windows, folder / 'c')
+    subprocess.run(['/bin/cp', '-c', '-R', str(windows), str(folder / 'c')], check=True)
     picture = folder / 'picture'
     with open(picture, 'wb') as file:
         file.write(struct.pack('<II', MAGIC, ROOM))

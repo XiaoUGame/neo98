@@ -58,9 +58,34 @@ inline void Show(const unsigned char *pixels, int width, int height)
     const auto &shown = header->size[frame & 1];
     if (frame && shown.width == uint32_t(width) && shown.height == uint32_t(height) &&
         !memcmp(base + (frame & 1) * size_t(header->bytes), pixels, bytes)) return;
+    // Read below must see `frame` before any byte of the picture it replaces.
+    std::atomic_thread_fence(std::memory_order_seq_cst);
     memcpy(base + (next & 1) * size_t(header->bytes), pixels, bytes);
     header->size[next & 1] = {uint32_t(width), uint32_t(height)};
     header->frame.store(next, std::memory_order_release);
+}
+// For the viewer: copies the newest picture to `to` (header.bytes of room) when
+// it is not `shown`, and says which it was. The host writes into the picture
+// of a frame again only after it has shown the next one, so a copy is whole
+// when `frame` is still the same after it.
+inline bool Read(const Header &header, uint32_t &shown, void *to, uint32_t &width, uint32_t &height)
+{
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        const uint32_t frame = header.frame.load(std::memory_order_acquire);
+        if (!frame || frame == shown) return false;
+        width = header.size[frame & 1].width;
+        height = header.size[frame & 1].height;
+        const uint64_t bytes = uint64_t(width) * height * 4;
+        if (bytes && bytes <= header.bytes)
+            memcpy(to, reinterpret_cast<const unsigned char *>(&header) + Pixels + (frame & 1) * size_t(header.bytes), size_t(bytes));
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        if (header.frame.load(std::memory_order_relaxed) != frame) continue;
+        if (!bytes || bytes > header.bytes) return false;
+        shown = frame;
+        return true;
+    }
+    return false;
 }
 // Whether the viewer has gone: no file, or no count for five seconds.
 inline bool Abandoned()
