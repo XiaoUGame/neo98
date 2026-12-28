@@ -409,7 +409,8 @@ class Application final : private Pe32::AddressSpace
 
   private:
     struct ProcessLaunchEnvironment;
-    unsigned ProcessApi(ApiName, const unsigned *);
+    enum class ProcessInput { Internal, FileApi };
+    unsigned ProcessApi(ApiName, const unsigned *, ProcessInput = ProcessInput::Internal);
     struct LegacyProcessEnvironment;
     unsigned LegacyProcessApi(ApiName, const unsigned *);
     unsigned LaunchChild(const unsigned *, const char *, const char *, bool oem);

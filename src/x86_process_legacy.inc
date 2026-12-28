@@ -42,7 +42,10 @@ struct Application::LegacyProcessEnvironment {
  void FreeInput(unsigned,unsigned){}
  unsigned GetDirectory(unsigned n,unsigned out){unsigned a[]={n,out};return app.KernelPathApi("GetCurrentDirectoryA",a);}
  unsigned SetDirectory(unsigned name){return app.KernelPathApi("SetCurrentDirectoryA",&name);}
- unsigned Create(const unsigned*a){return app.ProcessApi("CreateProcessA",a);}
+ unsigned Create(const unsigned*a){
+  // LoadModule supplies Search's resolved application; WinExec passes null.
+  return app.ProcessApi("CreateProcessA",a,a[0]?ProcessInput::Internal:ProcessInput::FileApi);
+ }
  // A started program leaves the caller's last error as it was: what the
  // look for its task and the wait for its input set on the way is the
  // port's own bookkeeping (WinExec of a program that ended at once left

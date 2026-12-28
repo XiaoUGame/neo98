@@ -7835,7 +7835,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(LoadModule) { const unsigned r = LegacyProcessApi(name, a); if (r < 32) ReportMissingModule(); return r; }
     API(CreateProcessA)
     {
-        const unsigned r = ProcessApi(name, a);
+        const unsigned r = ProcessApi(name, a, ProcessInput::FileApi);
         if (!r) ReportMissingModule();
         // NEO98_TEST_HOLD_STARTER=1, for the tests of a race: the thread that
         // started the program is not resumed from a wait until a window of

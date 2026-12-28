@@ -33,7 +33,7 @@ import win98_c  # noqa: E402
 IMPORTS = {'CreateProcessA': 40, 'WaitForSingleObject': 8, 'SetCurrentDirectoryA': 4, 'GetCurrentDirectoryA': 8,
            'GetModuleFileNameA': 12, 'CreateFileA': 28, 'SetFilePointer': 16, 'WriteFile': 20, 'CloseHandle': 4,
            'GetLastError': 0, 'ExitProcess': 4, 'SetFileApisToOEM': 0, 'SetFileApisToANSI': 0,
-           'AreFileApisANSI': 0, 'GetCommandLineA': 0, 'WinExec': 8}
+           'AreFileApisANSI': 0, 'GetCommandLineA': 0, 'WinExec': 8, 'LoadModule': 8}
 
 
 def main():
@@ -56,9 +56,10 @@ def main():
                     '/timestamp:0', '/out:' + str(out / 'e/PARENT.EXE'), str(out / 'fixture.obj'),
                     str(out / 'kernel32.lib')], env=env, check=True)
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/SUB/CHILD.EXE')
-    accented = out / 'e/CAF\xc9 DIR'
-    accented.mkdir()
-    shutil.copyfile(out / 'e/PARENT.EXE', accented / 'CHILD.EXE')
+    for name in ('CAF\xc9 DIR', '\xa3', '\xfa'):
+        accented = out / 'e' / name
+        accented.mkdir()
+        shutil.copyfile(out / 'e/PARENT.EXE', accented / 'CHILD.EXE')
     drive = out / 'c'
     subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
                     str(pristine.resolve()), str(drive)], check=True)

@@ -23,6 +23,7 @@ API void SetFileApisToANSI(void);
 API U AreFileApisANSI(void);
 API const char *GetCommandLineA(void);
 API U WinExec(const char *, U);
+API U LoadModule(const char *, U *);
 
 static char text[300];
 static void line(U size)
@@ -94,6 +95,15 @@ void mainCRTStartup(void)
     start(image, 0, 0);
     if (WinExec("\"E:\\CAF\x90 DIR\\CHILD.EXE\" legacy \x90", 1) <= 32) failure(997);
     if (AreFileApisANSI() || !same(arg, "arg \x90") || !same(retry, "E:\\CAF\x90 DIR\\CHILD.EXE retry \x90")) failure(996);
+    // LoadModule resolves a bare name against the ANSI current directory.
+    // Reinterpreting A3h (pound sign) as OEM would launch the other copy
+    // in the FAh (u acute) directory. Keep this adapter unsupported in OEM mode.
+    if (!SetCurrentDirectoryA("E:\\\x9c")) failure(GetLastError());
+    unsigned short show[] = {2, 1};
+    unsigned char tail[] = {0};
+    U block[] = {0, (U)tail, (U)show, 0};
+    U loaded = LoadModule("CHILD.EXE", block);
+    if (loaded || GetLastError() != 50) failure(loaded ? loaded : 992);
     SetFileApisToANSI();
     if (!AreFileApisANSI()) failure(993);
     text[0] = 'O';

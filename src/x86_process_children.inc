@@ -291,7 +291,7 @@ struct Application::ProcessLaunchEnvironment {
         result=Win98ProcessCommand::Retry(retry,nullptr,copy,result);free(copy);return result;
     }
 };
-unsigned Application::ProcessApi(ApiName name,const unsigned *a){
+unsigned Application::ProcessApi(ApiName name,const unsigned *a,ProcessInput input){
     ProcessLaunchEnvironment e{*this};
     if(!API_IS(name,"CreateProcessA")){
         const bool thread=API_IS(name,"GetExitCodeThread");auto*h=FindKernelHandle(a[0]);
@@ -363,6 +363,10 @@ unsigned Application::ProcessApi(ApiName name,const unsigned *a){
     struct ModeLock{Application &app;~ModeLock(){app.KernelPathLock(false,0);}} lock{*this};
     if(state==Failed||state==Exited)return 0;
     auto *mode=ProcessFileState();if(!mode)return 0;
+    // Only CreateProcessA and WinExec supply caller-mode strings. Internal
+    // launches (LoadModule, shell, DOS) can include already resolved ANSI
+    // paths. Keep the previous OEM rejection rather than recode those paths.
+    if(input==ProcessInput::Internal&&!Win98PathFamily::AreFileApisANSI(*mode)){last_error=50;return 0;}
     mode->thread_flags=threads[current_thread].file_api_flags;
     const unsigned result=Win98ProcessEntry::Launch(e,*mode,a);
     threads[current_thread].file_api_flags=mode->thread_flags;
