@@ -2522,23 +2522,20 @@ inline Options Scan(int argc, char **argv)
                     options.extra[n].letter == char(Fold((unsigned char)text[0])))
                     options.extra[n].below = equals + 1;
         }
-    // A CD-ROM takes the first free letter after the mounted hard disks.
+    // MSCDEX needs one consecutive range. Pick it here, before Windows
+    // and DOS see the drives, rather than letting DOS lose the second CD
+    // when a fixed disk separates the first two free letters.
+    unsigned discs = 0;
     for (unsigned i = 0; i < options.count; ++i)
-        if (options.extra[i].cdrom)
-        {
-            char letter = 'D';
-            for (bool again = true; again;)
-            {
-                again = false;
-                for (unsigned n = 0; n < options.count; ++n)
-                    if (n != i && options.extra[n].letter == letter)
-                    {
-                        ++letter;
-                        again = true;
-                    }
-            }
-            options.extra[i].letter = letter;
-        }
+        if (options.extra[i].cdrom) ++discs;
+    // At most eight extras compete for D: through Z:.
+    char first = 'D';
+    for (char letter = 'D'; letter - first < int(discs); ++letter)
+        for (unsigned i = 0; i < options.count; ++i)
+            if (!options.extra[i].cdrom && options.extra[i].letter == letter)
+                first = letter + 1;
+    for (unsigned i = 0; i < options.count; ++i)
+        if (options.extra[i].cdrom) options.extra[i].letter = first++;
     return options;
 }
 // The last component of a path, as the volume label of a mounted directory.
