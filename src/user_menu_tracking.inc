@@ -708,6 +708,15 @@ bool PendingPopupPaint(){
 // off. Measured in Windows 98 SE under QEMU, frame by frame; Windows 95 has
 // no menu animation.
 constexpr unsigned PopupSlideTime=175;
+// The slide shows a frame every 16 ms. PaintPopupMenus once left the screen
+// dirty after each, and whoever composes did so at once: the menu's thread
+// and the host's loop drew 2300 whole screens in the 175 ms of one desktop
+// menu, and on a desktop of 2560 by 1440 nothing else ran meanwhile.
+// shortcut: 60 frames a second whatever the display shows; take the rate
+// of the display when a slide at 120 Hz matters.
+constexpr unsigned PopupSlideFrame=16;
+bool popup_sliding=false;unsigned popup_slide_frame=0;
+bool PopupSlideDue(){return popup_sliding&&MessageClock()-popup_slide_frame>=PopupSlideFrame;}
 void StartPopupSlide(PopupView&v){
  v.slide=0;
  if(!(settings.preferences&2)||!(v.popup.animation&0x3c00)||JournalPlaybackQuiet())return;
@@ -854,8 +863,8 @@ void PaintPopupMenus(){
   Gdi::RestoreDC(screen,saved);
   screen=previous;
  }
- // The next frame goes on with the slide.
- if(sliding)dirty=true;
+ // The next frame goes on with the slide, once it is due (PopupSlideDue).
+ popup_sliding=sliding;popup_slide_frame=MessageClock();
 }
 
 namespace {

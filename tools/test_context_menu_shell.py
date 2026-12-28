@@ -249,7 +249,7 @@ def main():
                '--registry', str(registry), '--no-idle-stop',
                # Allow more than twenty seconds for desktop startup and all
                # three menu captures.
-               '--time-limit', '300',
+               '--time-limit', '300', '--frame-rate',
                '--click-script', str(script), '--click-deadline', '60000']
     result = subprocess.run(command, capture_output=True, text=True, timeout=1800)
     log = result.stdout + result.stderr
@@ -257,6 +257,11 @@ def main():
     result.check_returncode()
     if 'PROBE_SCRIPT_FAILED' in log:
         raise SystemExit('\n'.join(l for l in log.splitlines() if 'PROBE_SCRIPT' in l))
+    # A menu that slides in shows one frame per interval of the display.
+    # Composed one after the other, one desktop menu was 2300 whole screens.
+    frames = [int(n) for n in re.findall(r'PROBE_FRAMES second=\d+ frames=(\d+)', log)]
+    if not frames or max(frames) > 200:
+        raise SystemExit(f'the menu slide is not paced: {max(frames, default=None)} frames in one second')
 
     # Opening the menu adds one window; Escape restores the previous count.
     shot_lines = [line for line in log.splitlines()
