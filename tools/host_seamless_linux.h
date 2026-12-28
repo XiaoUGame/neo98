@@ -31,7 +31,7 @@ class Seamless
         HostSeamless::Item item;
         std::vector<unsigned> pixels;
         std::vector<HostSeamless::Rect> shape;
-        bool listed = false, minimized = false;
+        bool listed = false, minimized = false, popup = false;
         int width = 0, height = 0;
         unsigned identity_checked = 0;
         std::string identity_class;
@@ -186,6 +186,22 @@ class Seamless
     {
         SDL_VERSION(&info.version);
         return SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_X11;
+    }
+    // Menus, drop-down lists and tooltips. Windows shows them without
+    // activating them, so the window manager must not manage them: it would
+    // give a new window the focus, the host would make the menu the guest's
+    // foreground window, and losing the activation closes the menu.
+    static bool Popup(unsigned guest)
+    {
+        if (guest >= 0xffff0000u)
+            return false;
+        char klass[64] = {};
+        User::GetClassName(guest, klass, sizeof klass);
+        // BaseBar holds the Start menu and its submenus.
+        for (const char *name : {"#32768", "BaseBar", "ComboLBox", "tooltips_class32"})
+            if (!strcasecmp(klass, name))
+                return true;
+        return false;
     }
     void Shape(Native &native)
     {
@@ -424,8 +440,11 @@ class Seamless
                 unsigned flags = SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN;
                 if (!item.listed || !state.seamless_dock)
                     flags |= SDL_WINDOW_SKIP_TASKBAR;
+                pointer->popup = Popup(item.id);
                 if (item.through)
                     flags |= SDL_WINDOW_TOOLTIP;
+                else if (pointer->popup)
+                    flags |= SDL_WINDOW_POPUP_MENU; // override-redirect
                 pointer->window = SDL_CreateWindow(item.title.empty() ? "Neo98" : item.title.c_str(),
                                                    area.x + item.frame.left, area.y + item.frame.top,
                                                    item.frame.right - item.frame.left,
@@ -555,6 +574,14 @@ class Seamless
             {
                 SDL_ShowWindow(found->second->window);
                 SDL_RestoreWindow(found->second->window);
+            }
+            if (found->second->popup)
+            {
+                // On top, while the keyboard stays with the window it is on.
+                SDL_SysWMinfo info;
+                if (Info(found->second->window, info))
+                    XRaiseWindow(info.info.x11.display, info.info.x11.window);
+                return true;
             }
             SDL_RaiseWindow(found->second->window);
             SDL_SetWindowInputFocus(found->second->window);
