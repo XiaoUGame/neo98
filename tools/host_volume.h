@@ -2585,7 +2585,7 @@ inline Drive *&TreeDrive()
 }
 // The selected name decides how Windows opens a disc. A resolved link
 // target need not have the same suffix.
-enum class CdFormat { Folder, Iso, Cue };
+enum class CdFormat { Detect, Folder, Iso, Cue };
 inline CdFormat DiscFormat(const std::string &path)
 {
     if (path.size() > 4)
@@ -2693,10 +2693,14 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
 }
 // Whether a DOS session can open this CD-ROM itself: a folder or an ISO
 // image. The tracks of a CUE sheet are only for the Windows side.
-inline bool DosCdrom(const std::string &source, CdFormat format)
+inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Detect)
 {
     struct stat info;
     if (source.empty() || stat(source.c_str(), &info)) return false;
+    // Linux passes the selected path. Its folder picker accepts directories
+    // even when their names end in .iso or .cue.
+    if (format == CdFormat::Detect)
+        format = S_ISDIR(info.st_mode) ? CdFormat::Folder : DiscFormat(source);
     if (format == CdFormat::Folder) return S_ISDIR(info.st_mode);
     return format == CdFormat::Iso && S_ISREG(info.st_mode);
 }

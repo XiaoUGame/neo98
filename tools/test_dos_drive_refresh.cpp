@@ -48,7 +48,11 @@ int main(int argc, char **argv)
     assert(realpath(argv[3], image) && realpath(argv[6], cue));
     assert(HostVolume::DosCdrom(image, HostVolume::DiscFormat(argv[3])));
     assert(!HostVolume::DosCdrom(cue, HostVolume::DiscFormat(argv[6])));
-    assert(HostVolume::DosCdrom(argv[4], HostVolume::DiscFormat(argv[4])));
+    // The Linux folder picker accepts directories regardless of suffix.
+    assert(HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Folder));
+    assert(HostVolume::DosCdrom(argv[4]));
+    assert(HostVolume::DosCdrom(argv[3]));
+    assert(!HostVolume::DosCdrom(argv[6]));
     assert(!HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Iso));
     HostDosVm::Drive drives[26]{};
     drives[0] = {'G', argv[1], false};

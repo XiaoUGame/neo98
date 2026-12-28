@@ -37,7 +37,7 @@ selected.symlink_to(disc.name)
 cue = out / 'tracks.cue'
 cue.unlink(missing_ok=True)
 cue.symlink_to(broken.name)
-folder = out / 'cd'
+folder = out / 'cd.iso'
 (folder / 'WIN98').mkdir(parents=True, exist_ok=True)
 for name, data in entries:
     (folder / 'WIN98' / name).write_bytes(data)
