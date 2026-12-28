@@ -4838,15 +4838,16 @@ bool Application::Service()
             return false;
     }
 }
-Application::State Application::Pump(unsigned slices)
+Application::State Application::Pump(unsigned slices, bool yield_on_frame)
 {
+    const unsigned frame_at_entry = paced_frame_serial;
     // The round of the host starts with the outermost Pump (HandSendOver).
     static unsigned pumping = 0;
     struct Round { Round() { if (!pumping++) handoff_round = Now(); } ~Round() { --pumping; } } round;
     Files::ServiceCachePages();
     if (!parent_process && state != Failed && state != Exited) StartCloseProgramRequest();
     if (!parent_process && state != Failed && state != Exited) StartAccessConfirm(); // src/x86_accessibility.inc
-    PumpChildren(slices ? slices : 1);
+    PumpChildren(slices ? slices : 1, yield_on_frame);
     struct Binding{unsigned p=User::CurrentProcess(),t=User::CurrentThread();~Binding(){User::BindTask(p,t);}} binding;
     User::BindTask(process_id,ThreadId());
     if (state == Failed || state == Exited)
@@ -4855,6 +4856,8 @@ Application::State Application::Pump(unsigned slices)
         CommPump(); // nor a serial port of the host
         return state;
     }
+    if (yield_on_frame && paced_frame_serial != frame_at_entry)
+        return state;
     UpdateLaunchFeedback();
     TypematicPulse();
     if (!parent_process) PointerPulse();
@@ -4897,6 +4900,8 @@ Application::State Application::Pump(unsigned slices)
             return state;
         HandSendOver(index);
         if (state == Failed || state == Exited)
+            return state;
+        if (yield_on_frame && paced_frame_serial != frame_at_entry)
             return state;
         // NEO98_TEST_SEND_YIELDS=1, for the tests of an order a busy machine
         // brings about: the round of a process ends where one of its threads

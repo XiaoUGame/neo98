@@ -2391,7 +2391,8 @@ int main(int real_argc, char **real_argv)
     // `present_interval` is how long a picture of the window stands,
     // `guest_slice` how long the guest runs before the window is served: 16
     // and 12 ms at 60 Hz.
-    std::chrono::microseconds present_interval{}, guest_slice{};
+    std::chrono::microseconds present_interval{}, present_period{}, guest_slice{};
+    bool matches_guest_rate = false;
     auto refresh_asked = std::chrono::steady_clock::now();
     auto follow_monitor = [&](bool say) {
         refresh_asked = std::chrono::steady_clock::now();
@@ -2402,7 +2403,9 @@ int main(int real_argc, char **real_argv)
         const unsigned guest = HostRefresh::Guest(refresh, monitor), before = X86::Application::RefreshHertz();
         X86::Application::SetRefreshRate(guest);
         const unsigned shown = HostRefresh::Shown(guest, monitor);
+        matches_guest_rate = shown == guest;
         present_interval = HostRefresh::Interval(shown);
+        present_period = std::chrono::microseconds((1000000 + shown / 2) / shown);
         guest_slice = present_interval * 3 / 4;
         if (menu_state.refresh != refresh || menu_state.monitor_refresh != monitor) {
             menu_state.refresh = refresh;
@@ -3205,6 +3208,10 @@ int main(int real_argc, char **real_argv)
     });
     bool held_extended[256] = {};
     auto last_present = std::chrono::steady_clock::now();
+    unsigned last_paced_frame = X86::Application::PacedFrameSerial();
+#if defined(__APPLE__) && defined(__aarch64__)
+    std::chrono::steady_clock::time_point last_flip_at{};
+#endif
     // Hang observation: the guest is considered stuck when it has dispatched no
     // API call for HangSeconds while input waits for it or a thread is still
     // runnable. It is shown and reported; nothing reboots by itself.
@@ -5082,17 +5089,33 @@ int main(int real_argc, char **real_argv)
         // A paused machine is not run at all : Pump is the
         // only way into the Windows threads and the ARM64 processors. The
         // window, the menu and the script below go on.
-        const auto slice_end = std::chrono::steady_clock::now() + guest_slice;
+        const auto slice_start = std::chrono::steady_clock::now();
+        auto slice_end = slice_start + guest_slice;
+#if defined(__APPLE__) && defined(__aarch64__)
+        // An unpaced DIB game can keep the guest runnable indefinitely.
+        // Bound the next turn by the pending refresh, even if the previous
+        // event loop used only part of the time before that refresh.
+        slice_end = std::min(slice_end, last_present + present_interval);
+#endif
         if (!machine_paused) {
             pacing.BeginRun();
-            while (std::chrono::steady_clock::now() < slice_end) {
+            // Make forward progress even after a late display or window event.
+            auto turn_start = slice_start;
+            do {
                 // Pump of a first process that has ended still runs the others.
                 if ((a->Status() == X86::Application::Exited || a->Status() == X86::Application::Failed) && !game_goes_on()) break;
+#if defined(__APPLE__) && defined(__aarch64__)
+                a->Pump(slice_end - turn_start < std::chrono::milliseconds(3) ? 8 : 32, matches_guest_rate);
+#else
                 a->Pump();
+#endif
                 Sound::Shared().Beat();
+                // A completed, retrace-paced flip can be presented now.
+                if (matches_guest_rate && X86::Application::PacedFrameSerial() != last_paced_frame) break;
                 // Nothing to run anywhere: every thread of every process waits.
                 if (!a->SystemRunnable()) break;
-            }
+                turn_start = std::chrono::steady_clock::now();
+            } while (turn_start < slice_end);
             // Retained offscreen work must also reach the GPU when the guest
             // yields without a DirectDraw present. Keep logical batches open.
             if (gpu_backend) gpu_backend->Flush();
@@ -6419,9 +6442,24 @@ int main(int real_argc, char **real_argv)
         hang_now = stalled;
         hang_ms_now = stalled ? stalled_ms : 0;
         if (now - refresh_asked >= std::chrono::seconds(1)) follow_monitor(false);
-        if (now - last_present >= present_interval ||
+        const unsigned paced_frame = X86::Application::PacedFrameSerial();
+        const bool paced = matches_guest_rate && paced_frame != last_paced_frame;
+        bool refresh_due = now - last_present >= present_interval;
+#if defined(__APPLE__) && defined(__aarch64__)
+        if (paced) last_flip_at = now;
+        else if (matches_guest_rate && !machine_paused && HostRefresh::AwaitingFlip(now, last_flip_at, present_period))
+            refresh_due = false;
+#endif
+        if (paced || refresh_due ||
             a->Status()==X86::Application::Exited || a->Status()==X86::Application::Failed) {
-            last_present = now;
+            // As in the Linux host, retain the deadline across short overruns
+            // instead of adding each late guest slice to the next frame time.
+            const auto elapsed = now - last_present;
+            if (elapsed < present_interval || elapsed >= present_period * 3 / 2)
+                last_present = now;
+            else
+                last_present += present_period;
+            last_paced_frame = paced_frame;
             int frame_w = 800, frame_h = 600;
             bool text_view = false;
             // In a program mode the window has the size of that mode, and so
