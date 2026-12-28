@@ -75,7 +75,9 @@ def main():
     ended = len(re.findall(r'input wait=StateProcesses\|done reached', log))
     checks = {
         'the state was saved while the 64 children ran': 'NEO98 HOST state saved id=' in log,
-        'the machine started over with it': 'the machine starts over with it' in log and 'state refused' not in log,
+        'the machine was built from it, and nothing of the load was refused or failed':
+            re.search(r'^NEO98 HOST state loaded id=', log, re.M) is not None
+            and not re.search(r'NEO98 HOST state (load id=\S+ (failed|refused):|refused:)', log),
         f'the children were let go before the load and after it: {ended}': ended >= 2,
         f'after the load all 64 run, each with its own number, and end with code 0: {found}':
             found == {'started': '64', 'alive': '64', 'sum': str(64 * 65 // 2), 'ended': '64'},

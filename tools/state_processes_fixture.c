@@ -3,7 +3,8 @@
 //
 //   STPROCS.EXE       starts itself 64 times as "child", waits until each of
 //                     them has counted itself, and opens the window
-//                     StateProcesses "ready". The key G lets the children
+//                     StateProcesses "ready"; it ends with code 1 when one
+//                     has not after a minute. The key G lets the children
 //                     end; C:\STPROCS.TXT then says how many started, how
 //                     many still ran, the sum of the numbers they gave back,
 //                     how many ended with code 0, and the window is "done"
@@ -77,6 +78,9 @@ void mainCRTStartup(void)
     }
     for (waited = 0; waited < 60000 && *shared < started; waited += 50)
         Sleep(50);
+    // A child without its number yet could take it after the load.
+    if (*shared != Wanted)
+        ExitProcess(1);
     c.lpfnWndProc = procedure;
     c.hInstance = GetModuleHandleA(0);
     c.lpszClassName = "StateProcesses";
