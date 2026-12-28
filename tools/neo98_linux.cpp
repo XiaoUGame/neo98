@@ -62,8 +62,6 @@ MouseHold mouse_hold;
 // Where the guest's pointer stands in canvas pixels, as the last motion or
 // SetCursorPos put it.
 int last_mouse_x = -1, last_mouse_y = -1;
-// Where the pointer was when the window opened, before a hand moved it.
-SDL_Point resting_mouse{-1, -1};
 // NEO98_POINTER_TRACE=1 prints each warp of the pointer for a guest.
 const bool pointer_trace = getenv("NEO98_POINTER_TRACE") && *getenv("NEO98_POINTER_TRACE") == '1';
 // The mouse of the input script (hand=, press=, release=) in SDL's events.
@@ -642,18 +640,6 @@ int main(int argc, char **argv)
     const unsigned language = HostKeymap::Language();
     HostMenu::State menu;
     LinuxScroll::Wheel host_wheel;
-    // Turned before the pointer has moved: Windows hears first where it rests,
-    // for the window under it.
-    const auto rest_pointer = [&] {
-        if (last_mouse_x >= 0 || resting_mouse.x < 0) return;
-        last_mouse_x = resting_mouse.x;
-        last_mouse_y = resting_mouse.y;
-        int x = last_mouse_x, y = last_mouse_y, guest_width = 0, guest_height = 0, depth = 0;
-        User::ScreenMode(guest_width, guest_height, depth);
-        GuestScreenScale::CanvasToGuest(x, y, guest_width, guest_height, width, height);
-        const Gdi::POINT still{};
-        session.app->MouseButtons(x, y, 0, &still);
-    };
     LinuxHost::scroll_input = [&](bool trackpad, double up, double right, bool first, bool momentum) {
         if (trackpad)
         {
@@ -661,13 +647,11 @@ int main(int argc, char **argv)
             printf("NEO98 HOST input scroll up=%g right=%g units=%d,%d flags=%u pointer=%d\n", up, right, out.y, out.x,
                    out.flags, User::WheelToPointer() ? 1 : 0);
             fflush(stdout);
-            if (out.y || out.x) rest_pointer();
             if (out.y || out.x) session.app->MouseScroll(out.y, out.x, out.flags);
             return;
         }
         const auto step = host_wheel.Convert(up, right, User::CaptureOperation(0), User::GetForegroundWindow(),
                                              double(menu.scale), SDL_GetTicks64());
-        if (step.kind != HostWheelStep::Nothing) rest_pointer();
         if (step.kind == HostWheelStep::Notches) session.app->MouseWheel(step.steps);
         else if (step.kind == HostWheelStep::Scroll) session.app->MouseScroll(step.out.y, step.out.x, step.out.flags);
     };
@@ -1632,7 +1616,12 @@ int main(int argc, char **argv)
                 // take the jump from 0,0 for one and end at once.
                 if (last_mouse_x < 0 && !buttons && !event.motion.xrel && !event.motion.yrel && event.motion.which != ScriptMouse)
                 {
-                    resting_mouse = {event.motion.x, event.motion.y};
+                    last_mouse_x = event.motion.x;
+                    last_mouse_y = event.motion.y;
+                    int x = last_mouse_x, y = last_mouse_y, guest_width = 0, guest_height = 0, depth = 0;
+                    User::ScreenMode(guest_width, guest_height, depth);
+                    GuestScreenScale::CanvasToGuest(x, y, guest_width, guest_height, width, height);
+                    session.app->RestPointer(x, y);
                     continue;
                 }
                 // SDL gives the distance in canvas pixels; the hand's is in
@@ -1693,7 +1682,6 @@ int main(int argc, char **argv)
                 const auto step = host_wheel.Convert(sign * event.wheel.preciseY,
                     sign * event.wheel.preciseX, User::CaptureOperation(0), User::GetForegroundWindow(),
                     double(menu.scale), SDL_GetTicks64());
-                if (step.kind != HostWheelStep::Nothing) rest_pointer();
                 if (step.kind == HostWheelStep::Notches) session.app->MouseWheel(step.steps);
                 else if (step.kind == HostWheelStep::Scroll) session.app->MouseScroll(step.out.y, step.out.x, step.out.flags);
             }
