@@ -43,11 +43,15 @@ bool Same(const char *a, const char *b)
 bool Name(const char *input, char (&out)[260])
 {
     const unsigned n = strlen(input);
-    if (!n || n > 255)
+    if (!n || n > 259)
         return false;
     memcpy(out, input, n + 1);
     if (!strchr(Leaf(out), '.'))
+    {
+        if (n > 255)   // room for the extension
+            return false;
         strcat(out, ".DLL");
+    }
     else if (out[n - 1] == '.')
         out[n - 1] = 0;
     return true;
@@ -301,6 +305,12 @@ unsigned Application::FindModule(const char *input)
     if (absolute && !files.store.Lookup(path, wanted))
         for (unsigned i = 0; i < module_watermark; ++i)
             if (modules[i].kind && !modules[i].unloading && !files.store.Lookup(modules[i].path, held) && held == wanted)
+                return i;
+    // And a bare name may be the long one of a module that was loaded by its alias.
+    if (!absolute)
+        for (unsigned i = 0; i < module_watermark; ++i)
+            if (modules[i].kind && !modules[i].unloading && !files.store.Lookup(modules[i].path, held) &&
+                files.store.Path(held, path) && same(name, Leaf(path)))
                 return i;
     return Missing;
 }
