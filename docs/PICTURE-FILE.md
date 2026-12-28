@@ -27,3 +27,19 @@ cannot be used. A viewer that was killed leaves no machine behind.
 Only the picture goes this way. There is no input, and what the host itself
 draws over the Windows screen (video in the window, the picture of the Glide
 driver) is not in it.
+
+## A Windows screen saver as the screen saver of macOS
+
+`tools/macos_screen_saver` uses this. macOS runs a screen saver in a sandbox
+that may read the disk but write only to its own container, so the saver starts
+the host itself, on a copy of a game machine in that container.
+
+1. Make a game machine of the Windows screen saver, with the argument `/s`:
+   `--game-machine-create 'C:\WINDOWS\SYSTEM\3D Pipes.scr' --game-machine-name '3D Pipes' --game-machine-arguments '/s'`
+2. Build the app and then the saver, with a picture for its tile if you like:
+   `tools/macos_screen_saver/build.sh "<folder of the game machine>" [picture]`
+3. Copy `build/<name> (Neo98).saver` to `~/Library/Screen Savers` and choose it
+   in System Settings.
+
+The saver holds its own copy of Neo98 and the path of the game machine, so it
+works only on the Mac it was built on, and only while that folder exists.
