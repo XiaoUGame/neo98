@@ -13,8 +13,11 @@ from unittest.mock import patch
 import build_dosbox_pure as core
 
 # The identity covers the compiler flags, and those differ per platform
-# (-fPIC on Linux). Each value changes only on a reviewed archive change.
-REVIEWED = {'darwin': 'fd975a161762', 'linux': '8bc75ee4f8e1'}[sys.platform]
+# (-fPIC on Linux). Each value changes only on a reviewed archive change:
+# REVIEWED is the key the states carry, SOURCES the one of the sources, which
+# also changes when the states stay readable (core.COMPATIBLE_KEYS).
+REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'fbe7d185adee'}[sys.platform]
+SOURCES = {'darwin': 'c7445d6a1617', 'linux': 'e52aa02f2b6d'}[sys.platform]
 
 
 class ArchiveIdentity(unittest.TestCase):
@@ -31,25 +34,17 @@ class ArchiveIdentity(unittest.TestCase):
             with patch.dict(core.EXTRA, {'neo98_adc.inc': helper}):
                 self.assertNotEqual(core.state_identity(), REVIEWED)
 
-    def test_the_error_of_long_names_keeps_the_key(self):
-        # It writes dos.errorcode, which every state holds: the versions
-        # before it load the same states.
-        text = core.EXTRA['neo98_files.inc'].read_text()
-        for current, prior in core.CODE_ONLY_EXTRA['neo98_files.inc']:
-            self.assertEqual(text.count(current), 1)
-            text = text.replace(current, prior)
-        with tempfile.TemporaryDirectory() as folder:
-            before = Path(folder) / 'files.inc'
-            before.write_text(text)
-            with patch.dict(core.EXTRA, {'neo98_files.inc': before}):
-                self.assertEqual(core.state_identity(), REVIEWED)
+    def test_the_reviewed_sources_keep_the_key_of_the_states(self):
+        self.assertEqual(core.archive_identity(), SOURCES)
+        self.assertEqual(core.COMPATIBLE_KEYS[SOURCES], REVIEWED)
 
-    def test_any_other_change_of_the_files_changes_the_key(self):
-        with tempfile.TemporaryDirectory() as folder:
-            helper = Path(folder) / 'files.inc'
-            helper.write_text(core.EXTRA['neo98_files.inc'].read_text() + '\nstatic unsigned probe;\n')
-            with patch.dict(core.EXTRA, {'neo98_files.inc': helper}):
-                self.assertNotEqual(core.state_identity(), REVIEWED)
+    def test_any_other_change_of_the_files_or_the_dpmi_host_changes_the_key(self):
+        for name in ('neo98_files.inc', 'neo98_dpmi.inc'):
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                helper = Path(folder) / name
+                helper.write_text(core.EXTRA[name].read_text() + '\nstatic unsigned probe;\n')
+                with patch.dict(core.EXTRA, {name: helper}):
+                    self.assertNotEqual(core.state_identity(), REVIEWED)
 
     def test_a_native_field_in_the_bios_patch_changes_the_key(self):
         original = core.PATCHES['src/ints/bios.cpp']
