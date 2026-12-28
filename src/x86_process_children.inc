@@ -446,7 +446,12 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     if(s->startup[2]&&!e.Text(s->startup[2],s->desktop,sizeof s->desktop))return 0;
     if(s->startup[3]&&!e.Text(s->startup[3],s->title,sizeof s->title))return 0;
     if(a[9]){if(!e.Text(a[9],s->directory,sizeof s->directory))return 0;}else strcpy(s->directory,files.current);
-    Files::Session child_files(files.store);unsigned error=child_files.SetDirectory(s->directory);if(error){last_error=error==2||error==3?267:error;return 0;}
+    // A directory without a drive is on the caller's, and one like C:SYSTEM
+    // begins in the caller's directory of that drive: SETUP.EXE of the Worms 2
+    // CD starts \autorun\w2.exe in \autorun\.
+    Files::Session child_files(files.store);strcpy(child_files.current,files.current);
+    memcpy(child_files.directories,files.directories,sizeof files.directories);
+    unsigned error=child_files.SetDirectory(s->directory);if(error){last_error=error==2||error==3?267:error;return 0;}
     const unsigned env=Win98ProcessCommand::Environment(a[8],process_environment);
     for(unsigned i=0;i<sizeof s->environment;++i){
         unsigned v;if(!e.Read8(env+i,v)){last_error=998;return 0;}s->environment[i]=v;
