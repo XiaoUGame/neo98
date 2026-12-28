@@ -33,9 +33,16 @@ bool SameLetter(unsigned char a, unsigned char b)
 {
     return Win98ShortAlias::NameFold(a) == Win98ShortAlias::NameFold(b);
 }
-bool PathEqual(const char *a,const char *b) {
-    while(*a&&SameLetter(*a,*b))++a,++b;
-    return *a==*b;
+bool CurrentDirectory(const Files::Session &files, const char *path)
+{
+    const char *a = path, *b = files.current;
+    if (!SameLetter(*a, *b)) return false; // different drives
+    while (*a && SameLetter(*a, *b)) ++a, ++b;
+    if (*a == *b) return true;
+    // A long name and its 8.3 alias identify the same directory. Any
+    // component can use either spelling, including the current path itself.
+    unsigned target, current;
+    return !files.store.Lookup(path, target) && !files.store.Lookup(files.current, current) && target == current;
 }
 unsigned LookupNameError(const char *path,unsigned error)
 {
@@ -562,7 +569,7 @@ unsigned Application::FileApi(ApiName name, const unsigned *a)
         break;
     API(RemoveDirectoryA)
         // The process's current directory stays valid until it changes away.
-        e = PathEqual(absolute, files.current) ? 16 : files.store.Remove(absolute, true); break;
+        e = CurrentDirectory(files, absolute) ? 16 : files.store.Remove(absolute, true); break;
     API(DeleteFileA) e = files.store.Remove(absolute, false); break;
     API(MoveFileA)
     {
