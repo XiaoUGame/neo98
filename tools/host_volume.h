@@ -519,6 +519,11 @@ class Drive final : public Volume::Backend
             to.name = Leaf(destination);
             to.host = to.parent_host + "/" + ToHost(to.name);
         }
+        // On a host that tells capitals apart, another file can stand under the new spelling, unseen by Windows.
+        struct stat old_file{}, new_file{};
+        if (respelled && !lstat(from.host.c_str(), &old_file) && !lstat(to.host.c_str(), &new_file) &&
+            (old_file.st_ino != new_file.st_ino || old_file.st_dev != new_file.st_dev))
+            return 183;
         Release(from.host);
         Release(to.host);
         // A directory takes its sidecar and those of everything below it
@@ -547,8 +552,12 @@ class Drive final : public Volume::Backend
         Record moved = *from.record;
         // A directory moved onto the name of a removed tree directory hides
         // the tree there, as one created in its place does.
-        moved.replaced = to.record && !respelled;
-        moved.opaque = to.record && !respelled && (moved.attributes & 16);
+        // A new spelling keeps what the entry was.
+        if (!respelled)
+        {
+            moved.replaced = to.record != nullptr;
+            moved.opaque = to.record && (moved.attributes & 16);
+        }
         const std::string source_name = moved.name;
         moved.name = to.name;
         moved.alias.clear();

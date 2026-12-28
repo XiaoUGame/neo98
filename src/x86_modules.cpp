@@ -7,6 +7,7 @@
 #include "win98_exports.h"
 #include "win98_library_ex.h"
 #include "win98_ne_image.h"
+#include "win98_short_alias.h"
 #include "win98_win16_module.h"
 #include "x86_app.h"
 #include "arm64_cpu.h"
@@ -1043,22 +1044,26 @@ unsigned Application::ModuleApi(ApiName api, const unsigned *a)
             // an installation writes to InprocServer32: C:\PROGRAM FILES\COMMON FILES\SYSTEM\ADO\MSADO15.DLL),
             // whatever spelling or 8.3 alias LoadLibrary was given.
             char text[260], full[260];
+            const unsigned saved = last_error;   // neither the scratch memory nor the path calls change it
             const unsigned scratch = Allocate(2 * sizeof full);
             const char *path = modules[index].path;
             if (scratch)
             {
                 Store(scratch, path, strlen(path) + 1);
                 const unsigned request[] = {scratch, scratch + 260, 260};
-                const unsigned saved = last_error;
+                // The module's name is ANSI text whatever SetFileApisToOEM says about the file calls.
+                const bool oem = !Api("AreFileApisANSI", request);
+                if (oem) Api("SetFileApisToANSI", request);
                 const unsigned length = Api("GetLongPathNameA", request);
-                last_error = saved;
+                if (oem) Api("SetFileApisToOEM", request);
                 if (length && length < sizeof full && Read(scratch + 260, full, length + 1))
                     path = full;
                 Free(scratch);
             }
+            last_error = saved;
             result = Win98Exports::FileName(text, path, strlen(path), a[2]);
-            for (unsigned i = 0; i < result; ++i)
-                if (text[i] >= 'a' && text[i] <= 'z') text[i] -= 32;
+            for (unsigned i = 0; i < result; ++i)   // the letters above 127 too: C:\ZUBEH\xd6R
+                text[i] = char(Win98ShortAlias::NameFold((unsigned char)text[i]));
             if (a[2])
                 Store(a[1], text, result + 1);
         }
