@@ -42,24 +42,26 @@ else:
 MAGIC, PIXELS, ROOM = 0x4E393850, 4096, 1024 * 768 * 4
 
 
-def start(folder, picture):
+def start(folder, picture, log='log'):
     env = {k: v for k, v in os.environ.items() if not k.startswith('NEO98_HOST')}
     env.update(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_PICTURE_FILE=str(picture),
                NEO98_SETTINGS_DIR=str(folder / 'settings'), NEO98_LOG_DIR=str(folder / 'logs'), NEO98_HOST_DEADLINE='60')
     return subprocess.Popen(
         [str(host), '-', r'C:\WINDOWS\FONTS\VGAFIX.FON', '--system-tree', str(folder / 'c'), '--drive-c', str(folder / 'c'),
          '--offline', '--no-microphone', '--quiet', '--crash-report-dir', str(folder / 'reports'), '--desktop', '800x600',
-         '--exe', r'C:\WINDOWS\NOTEPAD.EXE'], env=env, stdout=open(folder / 'log', 'ab'), stderr=subprocess.STDOUT)
+         '--exe', r'C:\WINDOWS\NOTEPAD.EXE'], env=env, stdout=open(folder / log, 'wb'), stderr=subprocess.STDOUT)
 
 
-def ends(process, seconds):
+def ends(process, seconds, log, what):
+    """The host ends by itself, without an error and because of the viewer."""
     try:
-        process.wait(seconds)
-        return True
+        code = process.wait(seconds)
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait()
-        return False
+        code = 'still running'
+    text = log.read_text(errors='replace')
+    assert code == 0 and 'the viewer has gone' in text, (what, code, text[-2000:])
 
 
 with tempfile.TemporaryDirectory(prefix='neo98-picture-') as name:
@@ -87,12 +89,11 @@ with tempfile.TemporaryDirectory(prefix='neo98-picture-') as name:
     assert white >= 20000, (white, log[-2000:])
     assert process.poll() is None, 'the host ended while the viewer was there'
     stopped = time.monotonic()
-    assert ends(process, 15), 'the host goes on without a viewer'
+    ends(process, 15, folder / 'log', 'without a viewer')
     waited = time.monotonic() - stopped
     assert waited > 3, waited
-    assert 'the viewer has gone' in (folder / 'log').read_text(errors='replace')
     picture.write_bytes(bytes(PIXELS + 2 * ROOM))
-    assert ends(start(folder, picture), 20), 'a file without the magic number'
+    ends(start(folder, picture, 'log-magic'), 20, folder / 'log-magic', 'a file without the magic number')
     picture.unlink()
-    assert ends(start(folder, picture), 20), 'no file'
+    ends(start(folder, picture, 'log-none'), 20, folder / 'log-none', 'no file')
 print(f'PICTURE FILE PASS frame 800x600, the host ended {waited:.1f} s after the viewer')
