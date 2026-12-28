@@ -21,8 +21,8 @@ if __name__ == '__main__':
     rk, ok = set(ref), set(other); both = rk & ok
     rv = {(k, n) for k in ref for n in ref[k]}; ov = {(k, n) for k in other for n in other[k]}; bv = rv & ov
     same = sum(ref[k][n] == other[k][n] for k, n in bv)
-    print(f'keys: reference {len(rk)}, other {len(ok)}, in both {len(both)} ({100 * len(both) / len(rk):.1f}% of the reference), only other {len(ok - rk)}')
-    print(f'values: reference {len(rv)}, other {len(ov)}, same name in both {len(bv)}, of those equal {same} ({100 * same / len(rv):.1f}% of the reference), only other {len(ov - rv)}')
+    print(f'keys: reference {len(rk)}, other {len(ok)}, in both {len(both)} ({100 * len(both) / max(len(rk), 1):.1f}% of the reference), only other {len(ok - rk)}')
+    print(f'values: reference {len(rv)}, other {len(ov)}, same name in both {len(bv)}, of those equal {same} ({100 * same / max(len(rv), 1):.1f}% of the reference), only other {len(ov - rv)}')
     for depth in (2, 3, 4):
         total = collections.Counter(group(k, depth) for k in rk); have = collections.Counter(group(k, depth) for k in both)
         print(f'-- reference keys by the first {depth} parts: missing/total')

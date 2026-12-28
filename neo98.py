@@ -535,9 +535,11 @@ def main():
                 # The setup without QEMU runs Windows' Setup engine in neo98-cli (tools/direct_setup.py).
                 # shortcut: on a Mac the runner is new and a failed build leaves the setup in QEMU
                 # (tools/setup_win98.py says so); make it an error once Macs have installed this way.
-                subprocess.run([str(analysis_python()), "-c",
-                                "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
-                               cwd=ROOT, check=native_app.native_x64())
+                built = subprocess.run([str(analysis_python()), "-c",
+                                        "from tools.native_app import build_fast; build_fast('neo98_cli.cpp', 'neo98-cli')"],
+                                       cwd=ROOT, check=native_app.native_x64())
+                # A runner of an earlier build is not the one of these sources.
+                args.qemu = args.qemu or built.returncode != 0
             return setup(args.iso, args.setup_timeout, args.reset, qemu=args.qemu)
         if args.command == "import-user":
             user_assets(refresh=True)

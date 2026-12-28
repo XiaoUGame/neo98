@@ -3,7 +3,7 @@
 
 TREE/C is a drive on which SETUPX.DLL runs and WINDOWS\\PIDGEN.DLL lies. The key is asked without echo, or read from
 a pipe. It goes into C:\\NEOPID.INI for NEOPID.EXE (tools/mkpid.py) and into C:\\NEOPID.REG for REGEDIT; both are
-deleted before this returns, and the key is in no argument, log or message. A key that is not valid is asked for again; exit code 1 when the input ends without a valid one."""
+deleted before this returns, and the key is in no argument, log or message. A key that is not valid is asked for again; exit code 3 when the input ends without a valid one (1 is a failure of this script)."""
 import getpass, os, re, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent)); import mkpid
@@ -11,7 +11,7 @@ KEY = r'HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion'
 def run(tree, exe, command):
     env = dict(os.environ, NEO98_SETTINGS_DIR=str(tree / 'cfg'), NEO98_LOG_TO_FILE='0', SDL_AUDIODRIVER='dummy', SDL_VIDEODRIVER='dummy')
     subprocess.run([os.environ['NEO98_DIRECT_CLI'], '--drive-c', str(tree / 'C'), '--exe', exe,
-                    '--command', command, '--time-limit', '60'], env=env, capture_output=True, timeout=120)
+                    '--command', command, '--time-limit', '60'], env=env, capture_output=True, timeout=120, check=True)
 def check(tree, key):
     """True when Windows accepts the key; it is then in the registry of the tree."""
     drive = tree / 'C'
@@ -37,7 +37,7 @@ def main():
     while True:
         try: key = (getpass.getpass('Product key: ') if sys.stdin.isatty() else sys.stdin.readline()).strip().upper()
         except EOFError: key = ''
-        if not key: print('No product key: nothing more is installed.'); return 1
+        if not key: print('No product key: nothing more is installed.'); return 3
         if not re.fullmatch(r'[0-9A-Z]{5}(-[0-9A-Z]{5}){4}', key): print('The product key has five groups of five characters. Try again.'); continue
         if check(tree, key): return 0
         print('Windows 98 does not accept this product key. Try again.')

@@ -27,4 +27,5 @@ def main():
     done = [infs[int(i)] for i, v in answer.items() if v == 'A']; failed = [(infs[int(i)], v) for i, v in answer.items() if v != 'A']
     print(f'{len(infs)} INFs with [ClassInstall]: {len(done)} installed, {len(failed)} refused {failed[:8]}, {len(infs) - len(answer)} not reached')
     for name in ('NEOCLASS.EXE', 'NEOCLASS.INI'): (drive / name).unlink(missing_ok=True)
+    if len(answer) < len(infs): sys.exit('the class installer stopped early (classes.log)')
 if __name__ == '__main__': main()

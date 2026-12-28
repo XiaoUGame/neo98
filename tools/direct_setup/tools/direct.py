@@ -3,7 +3,7 @@
 
     direct.py FLAT TARGET     FLAT: every cabinet of WIN98 unpacked into one folder
 """
-import collections, shutil, sys
+import collections, os, shutil, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from inf import Inf, split
@@ -133,7 +133,7 @@ class Plan:
         # shortcut: fixed to a clean installation on a machine without network; SETUPLOG.TXT of an installation names them (GenInstall, Winver).
         for name, section in (('predrv.inf', 'AlwaysInstall'), ('predrv.inf', 'CleanInstall'), ('predrv.inf', 'BaseCabInstall'),
                               ('predrv.inf', 'BaseClassWithoutNet'), ('winver.inf', 'winClean'),
-                              ('locale.inf', 'L0409'), ('fonts.inf', 'INSTALL_SMALL_FONTS')):
+                              ('locale.inf', os.environ.get('NEO98_DIRECT_LOCALE', 'L0409')), ('fonts.inf', 'INSTALL_SMALL_FONTS')):
             self.install(self.infs[name], section)
         # The network installer NETDI.DLL, as NETLOG.TXT of an installation records it: Dial-Up Adapter, TCP/IP and
         # Microsoft Family Logon, and Winsock from Setup's temporary folder (QueueNdiFileCopy).

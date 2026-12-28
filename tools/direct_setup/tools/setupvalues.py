@@ -6,13 +6,14 @@ Three sources, none of them another installation:
 - what Windows computes from files of the drive (the fonts of WIN.INI, the sizes and checksums of the two Winsock files);
 - firstboot.reg, what Windows writes at its first start on the PC of tools/machine.py.
 `python3 tools/setupvalues.py test TREE REFERENCE.reg` lists what differs from a table read from an installation."""
-import re, sys, zlib
+import os, re, sys, zlib
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent)); import machine
 HERE = Path(__file__).resolve().parent.parent
 # This installation's choices: Neo98's setup always installs into C:\WINDOWS from the CD as drive D:, as the user NEO98.
 BOOT, WINDOWS, CD, OWNER, ORGANIZATION = 'C:', 'C:\\WINDOWS', 'D:', 'NEO98', ''
-VERSION, LANGUAGE = (4, 10, 2222), 0x0409   # Windows 98 Second Edition, the CD this was made for
+# Windows 98 Second Edition, and the language of the CD (tools/direct_setup.py: L0409, L0407, L080A)
+VERSION, LANGUAGE = (4, 10, 2222), int(os.environ.get('NEO98_DIRECT_LOCALE', 'L0409')[1:], 16)
 TEMPORARY, UNINSTALL = BOOT + '\\WININST0.400', BOOT + '\\UNINSTAL.000'   # Setup's first free names on an empty drive
 CV = 'HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion'
 text = lambda s: '"%s"' % s.replace('\\', '\\\\')

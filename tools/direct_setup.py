@@ -50,7 +50,10 @@ def win98_times(iso):
             record = data[at:at + length]; at += length
             yield record[33:33 + record[32]].decode('ascii', 'replace').upper().split(';')[0], record
     with Path(iso).open('rb') as image:
-        image.seek(16 * 2048 + 156); root = image.read(34)
+        sector = 16   # the primary volume descriptor: not always the first one (a boot record can stand before it)
+        while image.seek(sector * 2048) >= 0 and image.read(1) not in (b'\x01', b'\xff', b''):
+            sector += 1
+        image.seek(sector * 2048 + 156); root = image.read(34)
         folder = next(r for name, r in records(image, *struct.unpack_from('<I4xI', root, 2)) if name == 'WIN98')
         return {name.lower(): time.mktime((1900 + r[18], r[19], r[20], r[21], r[22], r[23], 0, 0, -1))
                 for name, r in records(image, *struct.unpack_from('<I4xI', folder, 2)) if not r[25] & 2}
@@ -86,7 +89,9 @@ def install(iso, folder, work_root, key, record):
     missing = [name for name in COMMANDS if not shutil.which(name)]
     if missing:
         raise RuntimeError('Missing ' + ', '.join(missing) + '. Install: ' + ('sudo apt' if sys.platform.startswith('linux') else 'brew') + ' install ' + ' '.join(missing))
-    work = Path(work_root) / ('direct-' + record['sha256'][:16])
+    # Absolute: the steps run with the work folder as their own.
+    iso, folder, work_root = Path(iso).resolve(), Path(folder).absolute(), Path(work_root).absolute()
+    work = work_root / ('direct-' + record['sha256'][:16])
     setup_win98.check_space(work, folder)
     if not (work / 'seeded').is_file():          # else: the last run stopped at the product key
         shutil.rmtree(work, ignore_errors=True)
@@ -95,12 +100,16 @@ def install(iso, folder, work_root, key, record):
         unpack(iso, work / 'flat')
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
+    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A
     os.environ.setdefault('NEO98_CLI_IDLE_SKIP_MS', '10')   # nobody watches these programs (tools/neo98_cli.cpp)
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 
     def discard():
         shutil.rmtree(work, ignore_errors=True); shutil.rmtree(folder, ignore_errors=True)
         win98_c.journal(folder).unlink(missing_ok=True)
+    # An empty folder, or what an attempt that did not end left there, makes way (setup_win98 has refused any other).
+    if win98_c.ready(folder) or setup_win98.foreign_folder(folder): raise RuntimeError(f'{folder} is in use')
+    shutil.rmtree(folder, ignore_errors=True); win98_c.journal(folder).unlink(missing_ok=True)
     sys.path.insert(0, str(work)); import install as steps
     try:
         if not steps.install(work, key):

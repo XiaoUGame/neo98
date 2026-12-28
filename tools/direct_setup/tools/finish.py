@@ -49,7 +49,7 @@ def main():
             if data[ne:ne + 2] == b'NE': struct.pack_into('<H', data, ne + 0x3E, version); path.write_bytes(data)
     # USER.EXE holds the owner, the organization and a place for the product ID as three padded texts of its strings.
     reg = load(drive / 'NEODIR.REG').get('hkey_local_machine\\software\\microsoft\\windows\\currentversion', {})
-    text = lambda name: reg.get(name, '""').strip('"').encode('latin-1')
+    text = lambda name: re.sub(r'\\(.)', r'\1', reg.get(name, '""')[1:-1]).encode('latin-1')   # REGEDIT writes \\ and \"
     user = child(system, 'user.exe')
     if user:
         data = user.read_bytes(); old = b'\x1e' + b'Unknown User'.ljust(30) + b'\x1e' + b'Unknown Organization'.ljust(30)

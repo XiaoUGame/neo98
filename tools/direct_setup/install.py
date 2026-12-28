@@ -39,7 +39,9 @@ class Steps:
                                   env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='latin-1', timeout=seconds + 20)
             text = done.stdout + done.stderr
         except subprocess.TimeoutExpired as late:
-            text = (late.stdout or b'').decode('latin-1') + '\nneo98-cli did not end in time'
+            # The runner ends a program at its time limit by itself: past that it hangs, and nothing after it can be trusted.
+            self.note(f'--- {command}\n' + (late.stdout or b'').decode('latin-1') + '\nneo98-cli did not end in time')
+            raise Failed(f'{command.split()[0]} did not end')
         self.note(f'--- {command}\n{text}'); return text
 
     def regedit(self, text):
@@ -202,7 +204,9 @@ def install(work, key, say=lambda text: print('setup: ' + text, flush=True)):
             say('laying out the files of the CD'); steps.lay_out(); (steps.work / 'seeded').touch()
         # The product key: Windows' own check (SETUPX.DLL PIDGEN3, PIDGEN.DLL) must accept it, or nothing is installed.
         say('checking the product key')
-        if steps.tool('productkey.py', 'm', input=key + '\n').returncode: return False
+        checked = steps.tool('productkey.py', 'm', input=key + '\n')
+        if checked.returncode == 3: return False   # refused; any other failure is not the key's
+        steps.need(checked, 'the product key could not be checked')
         (steps.work / 'seeded').unlink()
         # The device classes (Services\\Class) come first, as in Setup: its SYSTEM.1ST, the registry before the first boot, has
         # every class, and a section run later overwrites a class value (Media's Icon "0" over the "-1" of the class INFs).

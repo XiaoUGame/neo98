@@ -73,7 +73,8 @@ class DirectSetupTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             iso = Path(temporary) / 'cd.iso'
             image = bytearray(2048 * 21)
-            image[16 * 2048 + 156:16 * 2048 + 190] = record(b'\0', 18, 2048, 2)
+            image[16 * 2048] = 0; image[17 * 2048] = 1   # a boot record first, then the primary volume descriptor
+            image[17 * 2048 + 156:17 * 2048 + 190] = record(b'\0', 18, 2048, 2)
             image[18 * 2048:18 * 2048 + 40] = record(b'WIN98', 19, 2048, 2).ljust(40, b'\0')
             folder = record(b'SUB', 20, 2048, 2) + record(b'SETUP.EXE;1', 20, 5, 0)
             image[19 * 2048:19 * 2048 + len(folder)] = folder

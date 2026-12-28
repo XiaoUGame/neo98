@@ -55,7 +55,7 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes.
+**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes. A package that carries Neo98's own installer (`neo98-cli`) needs neither the virtual machine nor the restarts, as on Linux; `--setup-qemu` opens this setup there.
 
 <p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
 
@@ -75,7 +75,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. On Linux it needs no virtual machine: Windows' own Setup engine runs inside Neo98, and the installation takes about a minute. `--setup-qemu` opens the setup that installs in a QEMU machine instead, as on the Mac. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. On Linux it needs no virtual machine: Windows' own Setup engine runs inside Neo98, and the installation takes about a minute. `--setup-qemu` opens the earlier setup instead, which installs in a QEMU machine in about 20 minutes. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
