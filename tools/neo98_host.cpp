@@ -5250,10 +5250,13 @@ int main(int real_argc, char **real_argv)
                         }
                         else if (s.action == "idle" || s.action == "raise" || s.action == "windows" || s.action == "activation" || s.action == "hostkeys" || s.action == "native" || s.action == "redraw" || s.action == "closebox" || s.action == "tops" || s.action == "trees" || s.action == "lists" || s.action == "cmd" || s.action == "pause" || s.action == "focus" || s.action == "trace") s.x = atoi(value.c_str());
                         else if (s.action == "key" || s.action == "keydown" || s.action == "keyup") s.x = (int)strtol(value.c_str(), nullptr, 16);
-                        else if (sscanf(value.c_str(), "%d,%d", &s.x, &s.y) != 2) continue;
-                        if (s.action == "motion") s.path = value; // optional x,y,dx,dy: a queued SDL sample
-                        else if (const size_t at_sign = value.find('@'); at_sign != std::string::npos)
-                            s.path = value.substr(at_sign + 1); // X,Y@CLASS|TITLE: from that window's top left
+                        else {
+                            if (sscanf(value.c_str(), "%d,%d", &s.x, &s.y) != 2) continue;
+                            // Only coordinates have a window anchor. Keep literal @ in text, paths and titles.
+                            if (s.action == "motion") s.path = value; // optional x,y,dx,dy: a queued SDL sample
+                            else if (const size_t at_sign = value.find('@'); at_sign != std::string::npos)
+                                s.path = value.substr(at_sign + 1); // X,Y@CLASS|TITLE: from that window's top left
+                        }
                         steps.push_back(s);
                     }
                 }
