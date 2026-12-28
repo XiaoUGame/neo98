@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The picture for another program (tools/host_picture.h).
 
-Runs the host without a screen, with Notepad on a clone of setup's drive C:,
-and is the viewer: it makes the file, counts `alive` and reads the frames.
-The host must write the Windows screen into the file, install no menu, and end
-by itself after the viewer stops counting. A file without the magic number and
-a file that is not there must end it too.
+Runs the host without a screen, with Notepad on a clone of setup's drive C:
+(tools/win98_c.py), and is the viewer: it makes the file, counts `alive` and
+reads the frames. The host must write the Windows screen into the file, install
+no menu, and end by itself after the viewer stops counting. A file without the
+magic number and a file that is not there must end it too.
 
     build/analysis-venv/bin/python tools/test_picture_file_host.py [--host PATH]
 """
@@ -28,10 +28,11 @@ args = parser.parse_args()
 if sys.platform != 'darwin':
     print('SKIP: the picture file is the macOS host\'s (tools/neo98_host.cpp)')
     sys.exit(77)
-windows = Path(os.environ.get('NEO98_WIN98_ROOT', ''))
-if not os.environ.get('NEO98_WIN98_ROOT') or not (windows / 'WINDOWS').is_dir():
-    print('SKIP: NEO98_WIN98_ROOT names no Windows 98 drive')
+import win98_c  # noqa: E402
+if not win98_c.ready():
+    print(f'SKIP: no Windows 98 drive in {win98_c.FOLDER}')
     sys.exit(77)
+windows = win98_c.use_pristine().resolve()
 if args.host:
     host = args.host.resolve()
 else:
