@@ -5,6 +5,7 @@
 #include "win98_volume_information.h"
 #include "win98_drive_type.h"
 #include "win98_path_family.h"
+#include "win98_short_alias.h"
 #include "win98_disk_space.h"
 #include "win98_file_open.h"
 #include "win98_file_times.h"
@@ -27,8 +28,13 @@ namespace
 // two bytes more wiped the filter's first character (an empty file list).
 constexpr unsigned FindDataBytes = 318;
 unsigned Fold(unsigned c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
+// Use the same case pairs as Files::Store for long names and 8.3 aliases.
+bool SameLetter(unsigned char a, unsigned char b)
+{
+    return Win98ShortAlias::NameFold(a) == Win98ShortAlias::NameFold(b);
+}
 bool PathEqual(const char *a,const char *b) {
-    while(*a&&Fold(*a)==Fold(*b))++a,++b;
+    while(*a&&SameLetter(*a,*b))++a,++b;
     return *a==*b;
 }
 unsigned LookupNameError(const char *path,unsigned error)
@@ -48,7 +54,7 @@ bool MatchPlain(const char *pattern, const char *name)
     const char *star = nullptr, *retry = nullptr;
     while (*name)
     {
-        if (*pattern == '?' || Fold((unsigned char)*pattern) == Fold((unsigned char)*name))
+        if (*pattern == '?' || SameLetter(*pattern, *name))
             ++pattern, ++name;
         else if (*pattern == '*')
             star = pattern++, retry = name;
