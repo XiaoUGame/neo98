@@ -123,7 +123,23 @@ struct Surface
     const unsigned char *bits = nullptr;
     int width = 0, height = 0, stride = 0, depth = 32;
     const U *colors = nullptr;
+    // The picture a GPU drew before it was dithered into these 16-bit pixels:
+    // rows of `width` pixels, red in the lowest byte, and the 16-bit values
+    // written for them. A pixel that still has its value shows this colour;
+    // one that was changed since shows its own.
+    const U *full = nullptr;
+    const unsigned short *full_written = nullptr;
 };
+
+inline bool KeepsFull(const Surface &s, int x, int y, U value)
+{
+    return s.full && s.full_written && s.full_written[(long)y * s.width + x] == value;
+}
+inline U FullPixel(const Surface &s, int x, int y)
+{
+    const U p = s.full[(long)y * s.width + x];
+    return ((p & 255) << 16) | (p & 0xff00) | ((p >> 16) & 255);
+}
 
 // A pixel in 0x00RRGGBB form. Sixteen-bit BI_RGB uses 5-5-5 when no color
 // masks are supplied.
@@ -140,6 +156,7 @@ inline U Pixel(const Surface &s, int x, int y)
     case 16:
     {
         const U v = U(row[x * 2]) | (U(row[x * 2 + 1]) << 8);
+        if (KeepsFull(s, x, y, v)) return FullPixel(s, x, y);
         const U r = (v >> 10) & 31, g = (v >> 5) & 31, b = v & 31;
         return (((r * 255 + 15) / 31) << 16) | (((g * 255 + 15) / 31) << 8) | ((b * 255 + 15) / 31);
     }
@@ -193,7 +210,8 @@ inline void Publish(const Surface &s, unsigned char *out, int width, int height,
         {
             for (int x = 0; x < width; ++x)
             {
-                const U pixel = sixteen[U(source[x * 2]) | (U(source[x * 2 + 1]) << 8)];
+                const U v = U(source[x * 2]) | (U(source[x * 2 + 1]) << 8);
+                const U pixel = KeepsFull(s, x, sy, v) ? FullPixel(s, x, sy) : sixteen[v];
                 row[x * 4] = pixel & 255;
                 row[x * 4 + 1] = (pixel >> 8) & 255;
                 row[x * 4 + 2] = (pixel >> 16) & 255;
@@ -216,8 +234,11 @@ inline void Publish(const Surface &s, unsigned char *out, int width, int height,
                 break;
             }
             case 16:
-                pixel = sixteen[U(source[sx * 2]) | (U(source[sx * 2 + 1]) << 8)];
+            {
+                const U v = U(source[sx * 2]) | (U(source[sx * 2 + 1]) << 8);
+                pixel = KeepsFull(s, sx, sy, v) ? FullPixel(s, sx, sy) : sixteen[v];
                 break;
+            }
             case 24:
                 pixel = U(source[sx * 3]) | (U(source[sx * 3 + 1]) << 8) | (U(source[sx * 3 + 2]) << 16);
                 break;

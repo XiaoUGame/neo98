@@ -980,9 +980,20 @@ void ToBgra(const Surface &s, std::vector<unsigned> &out)
 }
 
 // Writes BGRA8 rows back into the bytes of a surface.
-void FromBgra(const Surface &s, const unsigned *in)
+void FromBgra(const Surface &s, const unsigned *in, bool dither)
 {
-    HostSurfacePixels::FromBgra(s, in);
+    HostSurfacePixels::FromBgra(s, in, dither);
+}
+
+// NEO98_D3D_DITHER: unset follows D3DRENDERSTATE_DITHERENABLE, 1 dithers every
+// 16-bit target as a Voodoo did, 0 never dithers.
+int DitherOverride()
+{
+    static const int value = [] {
+        const char *v = std::getenv("NEO98_D3D_DITHER");
+        return !v || !*v ? -1 : *v == '0' ? 0 : 1;
+    }();
+    return value;
 }
 
 MTLBlendFactor BlendFactor(unsigned d3d, bool alpha)
@@ -1326,6 +1337,7 @@ class MetalBackend final : public Gpu::Backend
     {
         if (!draw.vertices || !draw.stride || !StartPass()) return;
         using RS = RenderState;
+        if (state.render[RS::DitherEnable]) pass_dither = true;
         const auto layout = Gpu::VertexLayout::Of(draw.fvf);
         // A vertex shader reads input registers and replaces the vertex stage.
         const VertexProgram *program = draw.shader_inputs && state.vertex_shader.tokens ? ProgramOf(state.vertex_shader) : nullptr;
@@ -1694,7 +1706,12 @@ class MetalBackend final : public Gpu::Backend
         in_flight = command_buffer;
         command_buffer = nil;
         auto found = residents.find(current_target.bits);
-        if (found != residents.end()) found->second.gpu_newer = true;
+        if (found != residents.end())
+        {
+            found->second.gpu_newer = true;
+            found->second.dither |= pass_dither;
+        }
+        pass_dither = false;
         if (has_depth)
         {
             auto z = depths.find(DepthKey(current_depth));
@@ -1738,16 +1755,19 @@ class MetalBackend final : public Gpu::Backend
                 ++pass_statistics.downloaded;
                 changed = true;
                 WaitIdle();
+                const int forced = DitherOverride();
+                const bool dither = forced < 0 ? r.dither : forced != 0;
                 if (r.linear)
-                    FromBgra(r.surface, static_cast<const unsigned *>(r.linear.contents));
+                    FromBgra(r.surface, static_cast<const unsigned *>(r.linear.contents), dither);
                 else
                 {
                     conversion.resize(size_t(r.width) * size_t(r.height));
                     [r.texture getBytes:conversion.data() bytesPerRow:size_t(r.width) * 4
                              fromRegion:MTLRegionMake2D(0, 0, r.width, r.height) mipmapLevel:0];
-                    FromBgra(r.surface, conversion.data());
+                    FromBgra(r.surface, conversion.data(), dither);
                 }
                 r.gpu_newer = false;
+                r.dither = false;
             }
             if (will_write) r.cpu_newer = true;
         }
@@ -2029,6 +2049,7 @@ class MetalBackend final : public Gpu::Backend
     {
         static constexpr unsigned ZEnable = 7, FillMode = 8, ShadeMode = 9, ZWriteEnable = 14, AlphaTestEnable = 15, SrcBlend = 19;
         static constexpr unsigned DestBlend = 20, CullMode = 22, ZFunc = 23, AlphaRef = 24, AlphaFunc = 25;
+        static constexpr unsigned DitherEnable = 26;
         static constexpr unsigned AlphaBlendEnable = 27, FogEnable = 28, SpecularEnable = 29, FogColor = 34;
         static constexpr unsigned FogTableMode = 35, FogStart = 36, FogEnd = 37, FogDensity = 38;
         static constexpr unsigned ColorKeyEnable = 41, ZBias = 47, RangeFogEnable = 48, TextureFactor = 60;
@@ -2220,6 +2241,7 @@ class MetalBackend final : public Gpu::Backend
         Surface surface;          // the layout of the bytes, for the write back
         bool gpu_newer = false;   // drawn into since the bytes were written back
         bool cpu_newer = false;   // the CPU wrote the bytes since the upload
+        bool dither = false;      // drawn with D3DRENDERSTATE_DITHERENABLE since the write back
     };
     // Metal owns both views of this allocation. The CPU borrows contents
     // only after WaitIdle(), never a guest pointer that can be remapped or
@@ -2848,6 +2870,7 @@ class MetalBackend final : public Gpu::Backend
     unsigned char bumped[Stages] = {}; // the texture of the stage is a bump map: FragmentUniforms::signed_texels
     bool batch_active = false;
     bool discard_color = false, discard_depth = false;
+    bool pass_dither = false;   // a draw of the open pass had D3DRENDERSTATE_DITHERENABLE
     bool has_depth = false;
     Surface current_target, current_depth;
     std::vector<unsigned> conversion, texture_conversion;

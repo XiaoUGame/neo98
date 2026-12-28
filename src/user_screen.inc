@@ -77,6 +77,7 @@ int scanout_stride = 0;
 void *host_scanout_context = nullptr;
 HostScanout host_scanout = nullptr;
 HostScanoutView host_scanout_view = nullptr;
+HostFullColor host_full_color = nullptr;
 bool published_deferred = false;
 void MaterializeScreen();
 // Count each screen allocation; User::ScreenModeSerial.
@@ -553,6 +554,20 @@ void GammaRamp(unsigned short *ramp)
     GammaDefault();
     for (unsigned i = 0; i < 768; ++i) ramp[i] = gamma_ramp[i];
 }
+void SetHostFullColor(HostFullColor provider) { host_full_color = provider; }
+namespace
+{
+// The pixels the monitor shows, with the GPU's full colours when it has them.
+Modes::Surface ShownSurface()
+{
+    Modes::Surface s{scanout_bits ? scanout_bits : screen_surface.bits, screen_surface.width, screen_surface.height,
+                     scanout_bits ? scanout_stride : screen_surface.stride, screen_surface.depth, screen_surface.colors};
+    if (s.depth == 16 && host_full_color &&
+        !host_full_color(s.bits, s.width, s.height, s.stride, s.full, s.full_written))
+        s.full = nullptr, s.full_written = nullptr;
+    return s;
+}
+} // namespace
 // Refresh the host image from the screen surface. Copy matching modes
 // directly; scale other modes and expand indexed pixels through the palette.
 void PublishScreenBytes()
@@ -574,8 +589,7 @@ void PublishScreenBytes()
         MovePointer();
         return;
     }
-    const Modes::Surface source{bits, screen_surface.width, screen_surface.height,
-                                stride, screen_surface.depth, screen_surface.colors};
+    const Modes::Surface source = ShownSurface();
     Modes::Publish(source, published_frame, published_width, published_height, published_width * 4);
     ApplyGamma();
     // The new image has no pointer overlay. Draw the pointer again from the
@@ -639,9 +653,7 @@ void PublishModeRect(int left, int top, int right, int bottom, const unsigned ch
 {
     if (!published_frame || !screen_surface.bits || left >= right || top >= bottom) return;
     const int w = screen_surface.width, h = screen_surface.height;
-    const Modes::Surface source{scanout_bits ? scanout_bits : screen_surface.bits, w, h,
-                                scanout_bits ? scanout_stride : screen_surface.stride,
-                                screen_surface.depth, screen_surface.colors};
+    const Modes::Surface source = ShownSurface();
     auto span = [](int first, int last, int mode, int host, int &from, int &to) {
         from = int(((long long)first * host + mode - 1) / mode);
         to = int(((long long)last * host + mode - 1) / mode);
@@ -682,9 +694,7 @@ void PublishModeRect(int left, int top, int right, int bottom, const unsigned ch
 void ReadModeRect(int left, int top, int right, int bottom, unsigned char *patch, int patch_stride)
 {
     MaterializeScreen();
-    const Modes::Surface source{scanout_bits ? scanout_bits : screen_surface.bits, screen_surface.width,
-                                screen_surface.height, scanout_bits ? scanout_stride : screen_surface.stride,
-                                screen_surface.depth, screen_surface.colors};
+    const Modes::Surface source = ShownSurface();
     for (int y = top; y < bottom; ++y)
         for (int x = left; x < right; ++x)
         {

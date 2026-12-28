@@ -49,6 +49,10 @@ void Application::SetGpuBackend(Gpu::Backend *backend)
     Gdi::SetSurfaceAccessSink(backend ? +[](const unsigned char *bits, bool write) {
         if (gpu_backend) gpu_backend->CpuAccess(bits, write);
     } : nullptr);
+    User::SetHostFullColor(backend ? +[](const unsigned char *bits, int width, int height, int stride,
+                                         const unsigned *&full, const unsigned short *&written) {
+        return gpu_backend && gpu_backend->FullColor(bits, width, height, stride, full, written);
+    } : nullptr);
 }
 bool Application::DirectDrawHalAvailable() { return gpu_backend != nullptr; }
 
