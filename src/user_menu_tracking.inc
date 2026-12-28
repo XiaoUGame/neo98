@@ -691,11 +691,14 @@ void MenuBlit(Gdi::HDC target,unsigned bitmap,int x,int y){
 // Popup drawing runs at the menu thread's USER wait, never in Render.
 // A private buffer stays unpublished while WM_DRAWITEM yields or destroys
 // the menu. Render keeps showing the previous complete one.
+bool PopupSlideDue();
 bool PendingPopupPaint(){
  for(const auto&v:popup_views){const auto*w=v.used?Find(v.popup.window):nullptr;
   if(!w||v.painting||!IsVisible(v.popup.window)||!FindMenu(v.popup.menu))continue;
   if((active_thread&&w->thread!=active_thread)||(active_process&&w->process!=active_process))continue;
-  if(v.painted_generation!=dirty.generation)return true;
+  // A frame of the slide that is due wakes the menu's thread, whichever it
+  // is: it composes at its wait, as the dirty screen once made it do.
+  if(v.painted_generation!=dirty.generation||(v.slide&&PopupSlideDue()))return true;
  }return false;
 }
 // "Animate windows, menus and lists" (bit 1 of the preferences mask,

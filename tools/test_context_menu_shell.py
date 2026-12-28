@@ -262,6 +262,10 @@ def main():
     frames = [int(n) for n in re.findall(r'PROBE_FRAMES second=\d+ frames=(\d+)', log)]
     if not frames or max(frames) > 200:
         raise SystemExit(f'the menu slide is not paced: {max(frames, default=None)} frames in one second')
+    # The slides took place: besides the start of the desktop, the five menus
+    # of this script each fill a second with frames. Windows 95 has no slide.
+    if win98_c.kernel_version() >= (4, 10) and sum(1 for n in frames if n >= 8) < 5:
+        raise SystemExit(f'no menu slid in, so the pace was not measured: {frames}')
 
     # Opening the menu adds one window; Escape restores the previous count.
     shot_lines = [line for line in log.splitlines()
