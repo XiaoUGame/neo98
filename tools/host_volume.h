@@ -2582,16 +2582,12 @@ inline Drive *&TreeDrive()
 }
 // The selected name decides how Windows opens a disc. A resolved link
 // target need not have the same suffix.
-enum class CdFormat { Detect, Folder, Iso, Cue };
+enum class CdFormat { Detect, Folder, Iso, Cue, Nrg };
 inline CdFormat DiscFormat(const std::string &path)
 {
-    if (path.size() > 4)
-    {
-        const char *suffix = path.c_str() + path.size() - 4;
-        if (!strcasecmp(suffix, ".iso")) return CdFormat::Iso;
-        if (!strcasecmp(suffix, ".cue")) return CdFormat::Cue;
-    }
-    return CdFormat::Folder;
+    if (!HostCdImage::IsImage(path)) return CdFormat::Folder;
+    const char *suffix = HostCdImage::Extension(path);
+    return !strcasecmp(suffix, ".cue") ? CdFormat::Cue : !strcasecmp(suffix, ".nrg") ? CdFormat::Nrg : CdFormat::Iso;
 }
 // Mounts everything the options ask for. Call before the first use of
 // Files::System. Returns false when a directory cannot be opened.
@@ -2647,7 +2643,7 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
         if (!extra.letter || extra.letter == 'C')
             continue;
         const bool writable = !extra.cdrom && !extra.readonly;
-        // --cdrom with a CUE sheet or an ISO file mounts the image: its data
+        // --cdrom with a CUE, NRG or ISO file mounts the image: its data
         // track is the drive, its audio tracks play through MSCDEX
         // (tools/host_cd_image.h).
         const std::string path = extra.directory ? extra.directory : "";
@@ -2689,13 +2685,14 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
     return true;
 }
 // Whether a DOS session can open this CD-ROM itself: a folder or an ISO
-// image. The tracks of a CUE sheet are only for the Windows side.
+// image. The tracks of a CUE sheet or an NRG image are only for the Windows
+// side.
 inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Detect)
 {
     struct stat info;
     if (source.empty() || stat(source.c_str(), &info)) return false;
     // Linux passes the selected path. Its folder picker accepts directories
-    // even when their names end in .iso or .cue.
+    // even when their names end like an image.
     if (format == CdFormat::Detect)
         format = S_ISDIR(info.st_mode) ? CdFormat::Folder : DiscFormat(source);
     if (format == CdFormat::Folder) return S_ISDIR(info.st_mode);

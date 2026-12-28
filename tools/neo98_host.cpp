@@ -593,7 +593,7 @@ static bool ClipboardImage(void *, unsigned char **dib, unsigned *bytes)
     *bytes = unsigned(image.size());
     return true;
 }
-// Puts `path` behind `letter`: a folder, or a CUE sheet or ISO image for a
+// Puts `path` behind `letter`: a folder, or a CUE, NRG or ISO image for a
 // CD-ROM; an empty path leaves an empty CD-ROM drive or, for a fixed drive, no
 // drive at all. Then the guest learns of it. False when the path cannot be
 // opened; the drive keeps what it had.
@@ -1353,8 +1353,7 @@ static std::vector<std::string> AppCommandLine(int argc, char **argv, std::strin
     }
     if (!settings.cdrom.empty() && !cdrom) {
         const auto &disc = settings.cdrom;
-        const bool image = disc.size() > 4 && (!strcasecmp(disc.c_str() + disc.size() - 4, ".cue") ||
-                                               !strcasecmp(disc.c_str() + disc.size() - 4, ".iso"));
+        const bool image = HostCdImage::IsImage(disc);
         if (HostSettings::Exists(disc) && (image || HostSettings::IsDirectory(disc))) { line.push_back("--cdrom"); line.push_back(disc); }
         else printf("NEO98 HOST settings cdrom %s missing\n", disc.c_str());
     }
@@ -3361,8 +3360,7 @@ int main(int real_argc, char **real_argv)
             return;
         }
         const bool folder = S_ISDIR(info.st_mode);
-        const char *dot = strrchr(path.c_str(), '.');
-        if (!properties && !folder && dot && (!strcasecmp(dot, ".iso") || !strcasecmp(dot, ".cue"))) {
+        if (!properties && !folder && HostCdImage::IsImage(path)) {
             HostMenu::Request request;
             request.action = HostMenu::Action::InsertCdrom;
             request.path = path;
@@ -4711,7 +4709,7 @@ int main(int real_argc, char **real_argv)
                 remember();
                 break;
             case HostMenu::Action::InsertCdrom: {
-                // A folder or a CUE sheet goes to the drive as it is; any other
+                // A folder, NRG or CUE sheet goes to the drive as it is; any other
                 // file is a disk image for hdiutil, and its mount point becomes
                 // the drive.
                 struct stat info = {};
@@ -4722,10 +4720,10 @@ int main(int real_argc, char **real_argv)
                     break;
                 }
                 std::string drive = request.path;
-                const bool cue = drive.size() > 4 && !strcasecmp(drive.c_str() + drive.size() - 4, ".cue");
+                const bool native = HostCdImage::IsImage(drive, false);
                 std::string mounted;
                 bool owned_mount = false;
-                if (!S_ISDIR(info.st_mode) && !cue) {
+                if (!S_ISDIR(info.st_mode) && !native) {
                     std::string error;
                     if (!HostMenu::Attach(request.path.c_str(), mounted, owned_mount, error)) {
                         printf("NEO98 HOST hdiutil attach %s failed: %s\n", request.path.c_str(), error.c_str());

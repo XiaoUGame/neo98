@@ -1983,9 +1983,7 @@ int main(int argc, char **argv)
             {
                 if (request.path.find_first_of("\r\n") != std::string::npos)
                 { LinuxGtk::Notice("Open program", "The filename contains a line break."); continue; }
-                const auto dot = request.path.rfind('.');
-                const std::string extension = dot == std::string::npos ? "" : request.path.substr(dot);
-                if (!strcasecmp(extension.c_str(), ".iso") || !strcasecmp(extension.c_str(), ".cue"))
+                if (HostCdImage::IsImage(request.path))
                 { HostMenu::Perform("cdrom", request.path.c_str()); continue; }
                 if (!request.value && preferences.Game().empty() &&
                     HostGameMachine::ProgramName(request.path) && !HostGameMachine::InstallerName(request.path))
