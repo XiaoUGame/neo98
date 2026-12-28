@@ -3162,6 +3162,7 @@ int main(int real_argc, char **real_argv)
     bool safe_mode_next = false;
     unsigned shots = 0, held_vk[256] = {}, held_scan[256] = {};
     int last_mouse_x = -1, last_mouse_y = -1;
+    int resting_x = -1, resting_y = -1; // where the pointer was when the window opened, before a hand moved it
     unsigned last_mouse_buttons = 0;
     // A guest that calls SetCursorPos moves the pointer of the window with it,
     // the way Win98 moves the real pointer. Without this the next SDL motion
@@ -6154,7 +6155,10 @@ int main(int real_argc, char **real_argv)
                 // SDL reports where the pointer rests when the window opens. No
                 // hand moved it: a screen saver started as the program would
                 // take the jump from 0,0 for one and end at once.
-                if (last_mouse_x < 0 && !buttons && !motion.x && !motion.y && ev.motion.which != ScriptMouse) break;
+                if (last_mouse_x < 0 && !buttons && !motion.x && !motion.y && ev.motion.which != ScriptMouse) {
+                    resting_x = gx; resting_y = gy;
+                    break;
+                }
                 // Only a packet that changes the guest pointer position or a
                 // button is input the guest can answer. A jiggle below one
                 // canvas pixel changes nothing, and counting it as input made
@@ -6303,6 +6307,15 @@ int main(int real_argc, char **real_argv)
                     const unsigned long long now = SDL_GetTicks64();
                     if (scroll_log.Starts(step, now)) scroll_log_line();
                     scroll_log.Add(step, delta, sideways, held, now);
+                }
+                // Turned before the pointer has moved: Windows hears first
+                // where it rests, for the window under it.
+                if (step.kind != HostWheelStep::Nothing && last_mouse_x < 0 && resting_x >= 0) {
+                    int mx = resting_x, my = resting_y;
+                    CanvasToGuest(mx, my);
+                    const Gdi::POINT still{};
+                    a->MouseButtons(mx, my, 0, &still);
+                    last_mouse_x = resting_x; last_mouse_y = resting_y;
                 }
                 if (step.kind == HostWheelStep::Notches) a->MouseWheel(step.steps);
                 else if (step.kind == HostWheelStep::Scroll) a->MouseScroll(step.out.y, step.out.x, step.out.flags);

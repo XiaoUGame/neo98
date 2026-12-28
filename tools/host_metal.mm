@@ -1155,7 +1155,7 @@ class MetalBackend final : public Gpu::Backend
             r.width = target.width;
             r.height = target.height;
             r.cpu_newer = true;
-            r.gpu_newer = false;
+            r.gpu_newer = r.dither = false;
         }
         r.surface = target;
         if (r.cpu_newer && !(clear & 1))
@@ -1169,7 +1169,7 @@ class MetalBackend final : public Gpu::Backend
                 [r.texture replaceRegion:MTLRegionMake2D(0, 0, target.width, target.height) mipmapLevel:0
                                withBytes:conversion.data() bytesPerRow:size_t(target.width) * 4];
             }
-            r.cpu_newer = false;
+            r.cpu_newer = r.dither = false;
         }
         if (clear & 1) r.cpu_newer = false;
         color_texture = r.texture;
@@ -1218,6 +1218,12 @@ class MetalBackend final : public Gpu::Backend
         else for (unsigned i = 0; i < rect_count; ++i)
             if (rects[i*4] <= 0 && rects[i*4+1] <= 0 &&
                 rects[i*4+2] >= current_target.width && rects[i*4+3] >= current_target.height) full_clear = true;
+        // Nothing is left of the draws that asked for the dither.
+        if (full_clear && (flags & 1))
+        {
+            pass_dither = false;
+            if (auto found = residents.find(current_target.bits); found != residents.end()) found->second.dither = false;
+        }
         if (has_depth && (flags & 6) && (current_depth.width != current_target.width ||
             current_depth.height != current_target.height)) full_clear = false;
         if (!encoder && full_clear)
@@ -1767,7 +1773,6 @@ class MetalBackend final : public Gpu::Backend
                     FromBgra(r.surface, conversion.data(), dither);
                 }
                 r.gpu_newer = false;
-                r.dither = false;
             }
             if (will_write) r.cpu_newer = true;
         }
@@ -2241,7 +2246,7 @@ class MetalBackend final : public Gpu::Backend
         Surface surface;          // the layout of the bytes, for the write back
         bool gpu_newer = false;   // drawn into since the bytes were written back
         bool cpu_newer = false;   // the CPU wrote the bytes since the upload
-        bool dither = false;      // drawn with D3DRENDERSTATE_DITHERENABLE since the write back
+        bool dither = false;      // the texture holds a draw with D3DRENDERSTATE_DITHERENABLE
     };
     // Metal owns both views of this allocation. The CPU borrows contents
     // only after WaitIdle(), never a guest pointer that can be remapped or

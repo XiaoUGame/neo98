@@ -84,7 +84,7 @@ int main()
             };
             for (unsigned mask : {f.r, f.g, f.b}) {
                 const double m = mean(mask);
-                assert(m > v - 8.5 && m < v + 8.5);
+                assert(m > v - 0.5 && m < v + 0.5);
                 if (v == 0 || v == 255) assert(m == v);
             }
             if (f.a) for (int n = 0; n < 16; ++n) assert((px[n * 2 + 1] & 0x80) != 0);
