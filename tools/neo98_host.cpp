@@ -6151,6 +6151,10 @@ int main(int real_argc, char **real_argv)
                 const unsigned buttons = (ev.motion.state & SDL_BUTTON_LMASK ? 1 : 0) |
                                          (ev.motion.state & SDL_BUTTON_RMASK ? 2 : 0) |
                                          (ev.motion.state & SDL_BUTTON_MMASK ? 4 : 0);
+                // SDL reports where the pointer rests when the window opens. No
+                // hand moved it: a screen saver started as the program would
+                // take the jump from 0,0 for one and end at once.
+                if (last_mouse_x < 0 && !buttons && !motion.x && !motion.y && ev.motion.which != ScriptMouse) break;
                 // Only a packet that changes the guest pointer position or a
                 // button is input the guest can answer. A jiggle below one
                 // canvas pixel changes nothing, and counting it as input made
