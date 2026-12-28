@@ -6103,7 +6103,11 @@ int main(int real_argc, char **real_argv)
                 // SDL reports where the pointer rests when the window opens. No
                 // hand moved it: a screen saver started as the program would
                 // take the jump from 0,0 for one and end at once.
-                if (last_mouse_x < 0 && !buttons && !motion.x && !motion.y && ev.motion.which != ScriptMouse) break;
+                if (last_mouse_x < 0 && !buttons && !motion.x && !motion.y && ev.motion.which != ScriptMouse) {
+                    a->RestPointer(mx, my);
+                    last_mouse_x = gx; last_mouse_y = gy;
+                    break;
+                }
                 // Only a packet that changes the guest pointer position or a
                 // button is input the guest can answer. A jiggle below one
                 // canvas pixel changes nothing, and counting it as input made
