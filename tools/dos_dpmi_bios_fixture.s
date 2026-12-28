@@ -24,8 +24,10 @@ start:
     mov bx, si
     mov ah, 0x48
     int 0x21
+    jnc have_data
     mov al, 2
-    jc fail
+    jmp fail
+have_data:
     mov es, ax
 no_data:
     xor ax, ax                  # a 16-bit client
