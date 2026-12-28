@@ -18,6 +18,9 @@ Installer 2.0, relies on it: Neo98 took the MSIEXEC.EXE beside the caller, the
 installer registered itself in a temporary folder that was then deleted, and
 the setup of .NET Framework 2.0 did not find it.
 
+Also exercise OEM file mode with an accented path, an unquoted command
+that needs a retry, an inherited directory, and a WinExec launch.
+
     build/analysis-venv/bin/python tools/test_child_directory_host.py [HOST] [--no-build]
 """
 from __future__ import annotations
@@ -37,7 +40,8 @@ import win98_c  # noqa: E402
 
 IMPORTS = {'CreateProcessA': 40, 'WaitForSingleObject': 8, 'SetCurrentDirectoryA': 4, 'GetCurrentDirectoryA': 8,
            'GetModuleFileNameA': 12, 'CreateFileA': 28, 'SetFilePointer': 16, 'WriteFile': 20, 'CloseHandle': 4,
-           'GetLastError': 0, 'GetCommandLineA': 0, 'ExitProcess': 4}
+           'GetLastError': 0, 'ExitProcess': 4, 'SetFileApisToOEM': 0, 'SetFileApisToANSI': 0,
+           'AreFileApisANSI': 0, 'GetCommandLineA': 0, 'WinExec': 8, 'LoadModule': 8}
 
 
 def main():
@@ -61,6 +65,10 @@ def main():
                     str(out / 'kernel32.lib')], env=env, check=True)
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/SUB/CHILD.EXE')
     shutil.copyfile(out / 'e/PARENT.EXE', out / 'e/CHILD.EXE')
+    for name in ('CAF\xc9 DIR', '\xa3', '\xfa'):
+        accented = out / 'e' / name
+        accented.mkdir()
+        shutil.copyfile(out / 'e/PARENT.EXE', accented / 'CHILD.EXE')
     drive = out / 'c'
     subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
                     str(pristine.resolve()), str(drive)], check=True)
@@ -69,16 +77,20 @@ def main():
     for key in ('NEO98_HOST_ATTACHED', 'NEO98_HOST_MENU', 'NEO98_HOST_INPUT'):
         runtime.pop(key, None)
     with (out / 'log.txt').open('wb') as log:
-        subprocess.run([str(binary), '-', 'C:\\WINDOWS\\FONTS\\VGAFIX.FON', '--exe', 'E:\\PARENT.EXE', '--quiet',
-                        '--system-tree', str(drive), '--drive-c', str(drive), '--drive-readonly', f'E={out / "e"}',
-                        '--registry', str(out / 'c.registry'), '--crash-report-dir', str(out / 'reports')],
-                       cwd=out, env=runtime, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=60)
+        run = subprocess.run([str(binary), '-', 'C:\\WINDOWS\\FONTS\\VGAFIX.FON', '--exe', 'E:\\PARENT.EXE', '--quiet',
+                              '--system-tree', str(drive), '--drive-c', str(drive), '--drive-readonly', f'E={out / "e"}',
+                              '--registry', str(out / 'c.registry'), '--crash-report-dir', str(out / 'reports')],
+                             cwd=out, env=runtime, stdout=log, stderr=subprocess.STDOUT,
+                             stdin=subprocess.DEVNULL, timeout=60)
     written = win98_c.path('C:\\CHILDDIR.TXT', drive)
-    got = written.read_text().splitlines() if written else []
+    got = written.read_text(encoding='cp1252').splitlines() if written else []
     shutil.rmtree(drive, ignore_errors=True)
-    passed = [line.upper() for line in got] == [
-        'E:\\SUB', 'E:\\SUB', 'C:\\WINDOWS\\SYSTEM', 'E:\\SUB\\CHILD.EXE', 'E:\\CHILD.EXE', '!002']
-    print(f'child directory host: {"PASS" if passed else "FAIL"} {got} (!nnn: CreateProcess failed with that error)')
+    folder = 'E:\\CAF\xc9 DIR'
+    image = f'"{folder}\\CHILD.EXE"'
+    passed = (run.returncode == 0 and got[-1:] == ['OK']
+              and [line.upper() for line in got[:-1:2]] == ['E:\\SUB', 'E:\\SUB', 'C:\\WINDOWS\\SYSTEM', 'E:\\SUB\\CHILD.EXE', 'E:\\CHILD.EXE'] + [folder] * 4
+              and got[1:-1:2] == ['\\SUB\\CHILD.EXE'] * 3 + ['CHILD.EXE ?'] * 2 + ['arg \xc9', image + ' retry \xc9', image, image + ' legacy \xc9'])
+    print(f'child directory host: {"PASS" if passed else "FAIL"} {got} (!nnn: fixture error)')
     return 0 if passed else 1
 
 
