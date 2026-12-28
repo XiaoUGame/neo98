@@ -579,6 +579,12 @@ int main(int argc, char **argv)
         bool *enabled;
     };
     bool seamless_enabled = options.seamless;
+    // A click on a window of the seamless view that has no focus is the
+    // guest's too, as on Windows; SDL would only take the focus with it.
+    const auto first_click = [](bool seamless) {
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, seamless ? "1" : "0");
+    };
+    first_click(seamless_enabled);
     User::SetHostWindowSurfaces(seamless_enabled && LinuxGtk::wayland_canvas);
     CursorMove cursor_move{renderer.get(), &seamless, &seamless_enabled};
     X86::Application::SetHostCursorProvider(&cursor_move, [](void *context, int x, int y) {
@@ -1222,6 +1228,7 @@ int main(int argc, char **argv)
     };
     auto show_seamless = [&](bool value) {
         seamless_enabled = value;
+        first_click(value);
         User::SetHostWindowSurfaces(value && LinuxGtk::wayland_canvas);
         LinuxGtk::SetSeamless(value);
         if (value && !menu.seamless_dock)
