@@ -28,9 +28,15 @@ entries = [('DISC.COM', bytes.fromhex('b80b15b90300cd2f3dd85a750b81fbadad7505b82
 (first / 'DISC.COM').write_bytes(entries[0][1])
 broken = out / 'broken.iso'
 broken.write_bytes(b'not a disc')
-disc = out / 'disc.iso'
+disc = out / 'disc.img'
 contents = iso_bytes(entries)
 disc.write_bytes(contents)
+selected = out / 'game.IsO'
+selected.unlink(missing_ok=True)
+selected.symlink_to(disc.name)
+cue = out / 'tracks.cue'
+cue.unlink(missing_ok=True)
+cue.symlink_to(broken.name)
 folder = out / 'cd'
 (folder / 'WIN98').mkdir(parents=True, exist_ok=True)
 for name, data in entries:
@@ -49,7 +55,7 @@ subprocess.run(['clang++', *flags, str(ROOT / 'tools/test_dos_drive_refresh.cpp'
                     str(ROOT / 'src/sound_microphone.cpp'), str(ROOT / 'src/sound_mixer.cpp'),
                     str(ROOT / 'src/pc_speaker.cpp'), str(ROOT / 'src/volume.cpp'),
                 '-o', str(binary)], check=True, env=neo98.tool_environment(), cwd=ROOT)
-result = subprocess.run([str(binary), str(first), str(second), str(disc), str(folder), str(broken)],
+result = subprocess.run([str(binary), str(first), str(second), str(selected), str(folder), str(broken), str(cue)],
                         cwd=ROOT, capture_output=True, text=True, timeout=90)
 (out / 'native.log').write_text(result.stdout + result.stderr)
 print(result.stdout)

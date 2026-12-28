@@ -2583,6 +2583,19 @@ inline Drive *&TreeDrive()
     static Drive *drive = nullptr;
     return drive;
 }
+// The selected name decides how Windows opens a disc. A resolved link
+// target need not have the same suffix.
+enum class CdFormat { Folder, Iso, Cue };
+inline CdFormat DiscFormat(const std::string &path)
+{
+    if (path.size() > 4)
+    {
+        const char *suffix = path.c_str() + path.size() - 4;
+        if (!strcasecmp(suffix, ".iso")) return CdFormat::Iso;
+        if (!strcasecmp(suffix, ".cue")) return CdFormat::Cue;
+    }
+    return CdFormat::Folder;
+}
 // Mounts everything the options ask for. Call before the first use of
 // Files::System. Returns false when a directory cannot be opened.
 inline bool Mount(const Options &options, const char *default_root = nullptr)
@@ -2641,9 +2654,7 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
         // track is the drive, its audio tracks play through MSCDEX
         // (tools/host_cd_image.h).
         const std::string path = extra.directory ? extra.directory : "";
-        const bool image = extra.cdrom && path.size() > 4 &&
-                           (!strcasecmp(path.c_str() + path.size() - 4, ".cue") ||
-                            !strcasecmp(path.c_str() + path.size() - 4, ".iso"));
+        const bool image = extra.cdrom && DiscFormat(path) != CdFormat::Folder;
         if (image)
         {
             static HostCdImage::Image images[4];
@@ -2682,11 +2693,11 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
 }
 // Whether a DOS session can open this CD-ROM itself: a folder or an ISO
 // image. The tracks of a CUE sheet are only for the Windows side.
-inline bool DosCdrom(const std::string &source)
+inline bool DosCdrom(const std::string &source, CdFormat format)
 {
     struct stat info;
     if (source.empty() || stat(source.c_str(), &info)) return false;
-    if (S_ISDIR(info.st_mode)) return true;
-    return S_ISREG(info.st_mode) && source.size() > 4 && !strcasecmp(source.c_str() + source.size() - 4, ".iso");
+    if (format == CdFormat::Folder) return S_ISDIR(info.st_mode);
+    return format == CdFormat::Iso && S_ISREG(info.st_mode);
 }
 } // namespace HostVolume

@@ -241,7 +241,8 @@ class Session
             if (!mounted.extra[i].cdrom)
                 add(mounted.extra[i].letter, mounted.extra[i].directory, mounted.extra[i].readonly);
         for (const auto &disc : discs)
-            if (Volume::Mounted(disc.first) && Volume::Type(disc.first) == Volume::Cdrom && HostVolume::DosCdrom(disc.second))
+            if (Volume::Mounted(disc.first) && Volume::Type(disc.first) == Volume::Cdrom &&
+                HostVolume::DosCdrom(disc.second, HostVolume::DiscFormat(disc.second)))
                 dos.push_back({disc.first, disc.second.c_str(), false, nullptr, nullptr, true});
         HostDosVm::Install(Log, dos.data(), unsigned(dos.size()));
     }
