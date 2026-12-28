@@ -2229,6 +2229,25 @@ RESUME_COMPAT_EXTRA = {
     'neo98_resume.inc': '1d937175a7dc852c09284831129a8627e09f5361e34abad27ca623170f5bd6c9',
 }
 
+# Reviewed changes to the added files that are code alone: they write a field
+# the core has always had, so a state of the version before means the same.
+# As with the names below, exactly this text is undone, and anything else in
+# the file still changes the key.
+CODE_ONLY_EXTRA = {
+    'neo98_files.inc': ((
+        "// COMMAND.COM's COPY probes the destination with 716Ch, then asks AH=59h\n"
+        "// why the open failed. Keep the extended error in step with AX and carry.\n"
+        'void LfnFail(Bit16u code) { DOS_SetError(code); reg_ax = code; CALLBACK_SCF(true); }\n',
+        'void LfnFail(Bit16u code) { reg_ax = code; CALLBACK_SCF(true); }\n'),),
+}
+
+
+def archive_identity_extra(name, path):
+    data = path.read_bytes()
+    for current, prior in CODE_ONLY_EXTRA.get(name, ()):
+        data = data.replace(current.encode(), prior.encode())
+    return data
+
 
 def archive_identity_sources():
     patched = patched_sources()
@@ -2281,7 +2300,7 @@ def state_identity():
         digest.update(hashlib.sha256(patched[name].encode()).digest())
     digest.update(INTERFACE.read_bytes())
     for name in sorted(extra):
-        digest.update(extra[name].read_bytes())
+        digest.update(archive_identity_extra(name, extra[name]))
     digest.update(json.dumps(FLAGS).encode())
     digest.update(json.dumps(sources()).encode())
     digest.update((SOURCE / 'neo98-import.json').read_bytes())

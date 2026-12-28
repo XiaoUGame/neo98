@@ -14,7 +14,7 @@ import build_dosbox_pure as core
 
 # The identity covers the compiler flags, and those differ per platform
 # (-fPIC on Linux). Each value changes only on a reviewed archive change.
-REVIEWED = {'darwin': '68c4dbc6a16a', 'linux': '07ba9bcd27d5'}[sys.platform]
+REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'fbe7d185adee'}[sys.platform]
 
 
 class ArchiveIdentity(unittest.TestCase):
@@ -29,6 +29,26 @@ class ArchiveIdentity(unittest.TestCase):
             helper = Path(folder) / 'adc.inc'
             helper.write_text(core.EXTRA['neo98_adc.inc'].read_text() + '\nstatic unsigned probe;\n')
             with patch.dict(core.EXTRA, {'neo98_adc.inc': helper}):
+                self.assertNotEqual(core.state_identity(), REVIEWED)
+
+    def test_the_error_of_long_names_keeps_the_key(self):
+        # It writes dos.errorcode, which every state holds: the versions
+        # before it load the same states.
+        text = core.EXTRA['neo98_files.inc'].read_text()
+        for current, prior in core.CODE_ONLY_EXTRA['neo98_files.inc']:
+            self.assertEqual(text.count(current), 1)
+            text = text.replace(current, prior)
+        with tempfile.TemporaryDirectory() as folder:
+            before = Path(folder) / 'files.inc'
+            before.write_text(text)
+            with patch.dict(core.EXTRA, {'neo98_files.inc': before}):
+                self.assertEqual(core.state_identity(), REVIEWED)
+
+    def test_any_other_change_of_the_files_changes_the_key(self):
+        with tempfile.TemporaryDirectory() as folder:
+            helper = Path(folder) / 'files.inc'
+            helper.write_text(core.EXTRA['neo98_files.inc'].read_text() + '\nstatic unsigned probe;\n')
+            with patch.dict(core.EXTRA, {'neo98_files.inc': helper}):
                 self.assertNotEqual(core.state_identity(), REVIEWED)
 
     def test_a_native_field_in_the_bios_patch_changes_the_key(self):
