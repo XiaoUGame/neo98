@@ -507,7 +507,9 @@ unsigned Application::LoadModule(const char *input, unsigned parent)
             return index;
         }
         auto *pe = new Pe32::Image;
-        if (!pe || !pe->Parse(data, size) || !pe->IsDll())
+        // LoadLibrary takes a program as well (DSSBASE.DLL's DllRegisterServer loads DSSSIG.EXE for its
+        // resources): Windows 98 maps it as a module and never calls its entry point.
+        if (!pe || !pe->Parse(data, size))
         {
             unsigned format_error=193;
             // Win98 reads the complete fixed PE32 header before validating
@@ -800,7 +802,7 @@ bool Application::InitializeModule(unsigned index)
         const unsigned args[] = {m.handle};
         success = CommonInitApi("DLL_PROCESS_ATTACH", args);
     }
-    if (m.kind == 3 && m.pe->Entry())
+    if (m.kind == 3 && m.pe->IsDll() && m.pe->Entry())
     {
         const unsigned args[] = {m.handle, 1, modules[0].attached ? 0u : 1u};
         // No DLL_PROCESS_DETACH after a refused DLL_PROCESS_ATTACH. KERNEL32
@@ -913,7 +915,7 @@ void Application::CollectModules()
             break;
         auto &m = modules[chosen];
         m.unloading = true;
-        if (m.kind == 3 && m.attached && m.pe->Entry() && state != Failed && state != Exited)
+        if (m.kind == 3 && m.attached && m.pe->IsDll() && m.pe->Entry() && state != Failed && state != Exited)
         {
             const unsigned args[] = {m.handle, 0, 0};
             Call(m.pe->Entry(), args, 3);
@@ -932,7 +934,7 @@ unsigned Application::ModuleOrder(unsigned (&indices)[ModuleCapacity], unsigned 
     for (unsigned i = 1; i < module_watermark; ++i)
     {
         const auto &m = modules[i];
-        if (m.kind != 3 || !m.attached || m.unloading || !m.pe->Entry() || (thread && m.no_thread_calls))
+        if (m.kind != 3 || !m.attached || m.unloading || !m.pe->IsDll() || !m.pe->Entry() || (thread && m.no_thread_calls))
             continue;
         unsigned position = count++;
         while (position && (reverse ? orders[position - 1] < m.order : orders[position - 1] > m.order))
@@ -956,7 +958,7 @@ void Application::NotifyModules(unsigned reason)
     for (unsigned i = 0; i < count && state != Failed && state != Exited; ++i)
     {
         auto &m = modules[indices[i]];
-        if (m.kind == 3 && m.attached && !m.unloading && !m.no_thread_calls && m.order == orders[i])
+        if (m.kind == 3 && m.attached && m.pe->IsDll() && !m.unloading && !m.no_thread_calls && m.order == orders[i])
         {
             const unsigned args[] = {m.handle, reason, 0};
             Call(m.pe->Entry(), args, 3);
@@ -976,7 +978,7 @@ void Application::TerminateModules()
     for (unsigned i = 0; i < count && state != Failed && state != Exited; ++i)
     {
         auto &m = modules[indices[i]];
-        if (m.kind == 3 && m.attached && !m.unloading && m.order == orders[i])
+        if (m.kind == 3 && m.attached && m.pe->IsDll() && !m.unloading && m.order == orders[i])
         {
             m.attached = false;
             const unsigned args[] = {m.handle, 0, 1};
@@ -1037,8 +1039,26 @@ unsigned Application::ModuleApi(ApiName api, const unsigned *a)
             last_error = 87;
         else
         {
-            char text[260];
-            result = Win98Exports::FileName(text, modules[index].path, strlen(modules[index].path), a[2]);
+            // Windows 98 keeps a module's file name as the long path in capitals (what a self-registering DLL of
+            // an installation writes to InprocServer32: C:\PROGRAM FILES\COMMON FILES\SYSTEM\ADO\MSADO15.DLL),
+            // whatever spelling or 8.3 alias LoadLibrary was given.
+            char text[260], full[260];
+            const unsigned scratch = Allocate(2 * sizeof full);
+            const char *path = modules[index].path;
+            if (scratch)
+            {
+                Store(scratch, path, strlen(path) + 1);
+                const unsigned request[] = {scratch, scratch + 260, 260};
+                const unsigned saved = last_error;
+                const unsigned length = Api("GetLongPathNameA", request);
+                last_error = saved;
+                if (length && length < sizeof full && Read(scratch + 260, full, length + 1))
+                    path = full;
+                Free(scratch);
+            }
+            result = Win98Exports::FileName(text, path, strlen(path), a[2]);
+            for (unsigned i = 0; i < result; ++i)
+                if (text[i] >= 'a' && text[i] <= 'z') text[i] -= 32;
             if (a[2])
                 Store(a[1], text, result + 1);
         }

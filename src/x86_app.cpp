@@ -8835,7 +8835,13 @@ unsigned Application::Api(ApiName name, const unsigned *a)
             last_error = kept;
         }
         if (!data && !live)
+        {
+            // USER ends the buffer when there is no such string: a program that takes the name of what it
+            // registers from a string it does not have (DANIM.DLL, ITIRCL.DLL) writes an empty text then.
+            const char zero = 0;
+            if (a[2] && a[3] && virtual_memory.Access(a[2], 1, true)) Store(a[2], &zero, 1);
             return 0;
+        }
         const auto word = [&](unsigned offset) -> unsigned {
             if (!live) return Word(data + offset);
             unsigned short value = 0;

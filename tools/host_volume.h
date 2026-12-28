@@ -509,7 +509,10 @@ class Drive final : public Volume::Backend
         Place from, to;
         if (!Locate(source, from) || !from.record || !Locate(destination, to))
             return 2;
-        if (to.record && !to.record->tombstone)
+        // A new spelling of its own name (bubbles.bmp to Bubbles.bmp, what GRPCONV does with a line of
+        // RenameFiles) is no other entry in the way.
+        const bool respelled = to.record == from.record;
+        if (to.record && !to.record->tombstone && !respelled)
             return 183;
         if (to.record)
         {
@@ -544,8 +547,8 @@ class Drive final : public Volume::Backend
         Record moved = *from.record;
         // A directory moved onto the name of a removed tree directory hides
         // the tree there, as one created in its place does.
-        moved.replaced = to.record != nullptr;
-        moved.opaque = to.record && (moved.attributes & 16);
+        moved.replaced = to.record && !respelled;
+        moved.opaque = to.record && !respelled && (moved.attributes & 16);
         const std::string source_name = moved.name;
         moved.name = to.name;
         moved.alias.clear();
