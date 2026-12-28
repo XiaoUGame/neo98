@@ -3,13 +3,14 @@
 // (tools/test_child_directory_host.py). Started from E:\, it starts
 // \SUB\CHILD.EXE, a copy of itself, in \SUB\, in SUB and in C:SYSTEM, with
 // C:\WINDOWS as its directory of drive C:; the child writes its current
-// directory into C:\CHILDDIR.TXT.
+// directory and the full name of C:X into C:\CHILDDIR.TXT.
 typedef unsigned U;
 #define API __declspec(dllimport) __stdcall
 API U CreateProcessA(const char *, char *, void *, void *, U, U, void *, const char *, U *, U *);
 API U WaitForSingleObject(U, U);
 API U SetCurrentDirectoryA(const char *);
 API U GetCurrentDirectoryA(U, char *);
+API U GetFullPathNameA(const char *, U, char *, char **);
 API U GetModuleFileNameA(U, char *, U);
 API U CreateFileA(const char *, U, U, void *, U, U, U);
 API U SetFilePointer(U, U, U *, U);
@@ -51,7 +52,9 @@ void mainCRTStartup(void)
     const U size = GetModuleFileNameA(0, text, sizeof text);
     if (size > 9 && text[size - 9] == 'C') // ...\CHILD.EXE
     {
+        char *name;
         line(GetCurrentDirectoryA(260, text));
+        line(GetFullPathNameA("C:X", 260, text, &name));
         ExitProcess(0);
     }
     SetCurrentDirectoryA("C:\\WINDOWS");
