@@ -308,6 +308,8 @@ static bool DBP_Neo98WindowsThere()
 // The host already knows the medium. Only during these constructors,
 // bypass DOSBox Pure's search for images on guest drives.
 int DBP_Neo98CdromType = 0;
+// The CD the host reads itself, during the constructor of its drive.
+const Neo98DbpDisc *DBP_Neo98CdromDisc = NULL;
 // The drives of DBP_Neo98.drives, each letter DOS does not have yet: at the
 // start, and again for drives that came while the machine ran. A letter it
 // has stays as it is, also when the host has another folder behind it now:
@@ -332,10 +334,17 @@ static void DBP_Neo98MountDrives()
 			// Both drives register with MSCDEX. Never fall back to a writable
 			// local drive if the disc has gone away or cannot be opened.
 			struct stat info;
-			if (stat(d.directory, &info)) continue;
+			if (!d.disc && stat(d.directory, &info)) continue;
 			int error = -1;
 			DOS_Drive* disc;
-			if (S_ISDIR(info.st_mode))
+			if (d.disc)
+			{
+				DBP_Neo98CdromType = 1;
+				DBP_Neo98CdromDisc = d.disc;
+				disc = new isoDrive(letter, d.directory, 0xF8, error);
+				DBP_Neo98CdromDisc = NULL;
+			}
+			else if (S_ISDIR(info.st_mode))
 			{
 				std::string dir = d.directory;
 				if (dir.back() != '/') dir += '/';
@@ -859,9 +868,42 @@ def patch_cdrom_image(text):
 		dos_file = rawFile::TryOpen(filename);
 		if (dos_file) dos_file->AddRef();
 	} else dos_file = FindAndOpenDosFile(filename, NULL, NULL, relative_to);''')
+    # The disc of a CUE sheet or an NRG image: the host reads it, with the
+    # reader the Windows side has (tools/host_cd_image.h), so both sides
+    # find the same tracks at the same places.
+    text = replace_once(text, '#define MAX_LINE_LENGTH 512', '#include "neo98_dbp.h" // NEO98\n#define MAX_LINE_LENGTH 512')
     return replace_once(text, '\tif (LoadCueSheet(path)) return true;',
-                        '''	extern int DBP_Neo98CdromType;
-	if (DBP_Neo98CdromType == 1) return LoadIsoFile(path); // NEO98
+                        '''	extern int DBP_Neo98CdromType; // NEO98
+	extern const Neo98DbpDisc *DBP_Neo98CdromDisc;
+	if (const Neo98DbpDisc *disc = DBP_Neo98CdromDisc) {
+		struct HostTrack : public BinaryFile {
+			const Neo98DbpDisc &disc; unsigned index; int bytes;
+			HostTrack(const Neo98DbpDisc &disc, unsigned index, int bytes, bool &error)
+				: BinaryFile("", error), disc(disc), index(index), bytes(bytes) { }
+			bool read(Bit8u *buffer, int seek, int count) {
+				return seek >= 0 && count >= 0 && disc.read(disc.owner, index, (unsigned)seek, buffer, (unsigned)count);
+			}
+			int getLength() { return bytes; }
+		};
+		ClearTracks();
+		for (unsigned i = 0; i <= disc->tracks; ++i) {
+			Track track = {(int)i + 1, 0, (int)disc->lead_out, 0, 0, 0, false, NULL}; // the lead-out
+			Neo98DbpTrack given;
+			if (i != disc->tracks) {
+				if (!disc->track(disc->owner, i, given)) { ClearTracks(); return false; }
+				bool no_file;
+				track.attr = given.audio ? 0 : 0x40;
+				track.start = (int)given.start;
+				track.length = (int)given.length;
+				track.sectorSize = (int)given.sector_bytes;
+				track.mode2 = given.mode2;
+				track.file = new HostTrack(*disc, i, (int)(given.length * given.sector_bytes), no_file);
+			}
+			tracks.push_back(track);
+		}
+		return disc->tracks != 0;
+	}
+	if (DBP_Neo98CdromType == 1) return LoadIsoFile(path);
 	if (LoadCueSheet(path)) return true;''')
 
 
@@ -2235,7 +2277,11 @@ RESUME_COMPAT_EXTRA = {
 # looked at it. Per platform, as the flags are part of the key.
 # - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
 #   takes over the descriptors of an older state (DpmiOldTable).
+# - The CD of a CUE sheet or an NRG image: another way to read a drive. The
+#   player of the CD music is in every state as before.
 COMPATIBLE_KEYS = {
+    'da96d87c4e66': 'fbe7d185adee', # Linux, 0.2.38
+    '26e3ea0a9069': '7730e2d0f87a', # macOS, 0.2.38
     'e52aa02f2b6d': 'fbe7d185adee', # Linux, 0.2.38
     'c7445d6a1617': '7730e2d0f87a', # macOS, 0.2.38
 }
