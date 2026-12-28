@@ -6177,6 +6177,16 @@ void Application::PointerMoveInPlace()
     packet.moved = true;
     EnqueueInput(packet);
 }
+// The place the pointer rests at when the host's window opens. No hand moved
+// it: Windows knows the place, and no window gets a mouse message.
+void Application::RestPointer(int x, int y)
+{
+    if (MachinePaused()) return;
+    User::ConfinePointer(x, y);
+    mouse_x = x;
+    mouse_y = y;
+    User::CaptureMouse(x, y, User::PhysicalMouseButtons(), SystemTime());
+}
 void Application::Mouse(int x, int y, bool down, bool up)
 {
     unsigned buttons = User::PhysicalMouseButtons();
