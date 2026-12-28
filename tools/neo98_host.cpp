@@ -473,11 +473,14 @@ static HostCdImage::Image *live_images[26];
 // Finder finds its guest path here (docs/BUILDING.md).
 static std::string host_roots[26];
 // Explicit drive sources also include images, which have no host folder.
-static std::string host_sources[26];
+static struct DriveSource {
+    std::string path;
+    HostVolume::CdFormat format = HostVolume::CdFormat::Folder;
+} host_sources[26];
 static void ClaimHostDrives()
 {
     std::string paths[52];
-    for (unsigned i = 0; i < 26; ++i) { paths[i] = host_roots[i]; paths[i + 26] = host_sources[i]; }
+    for (unsigned i = 0; i < 26; ++i) { paths[i] = host_roots[i]; paths[i + 26] = host_sources[i].path; }
     HostDeviceService::Claim(paths, 52);
 }
 static std::string RealPath(const std::string &path)
@@ -603,10 +606,8 @@ static bool SwapMedium(X86::Application &app, char letter, const std::string &pa
     if (index >= 26 || letter == 'C') return false;
     HostVolume::Drive *drive = nullptr;
     HostCdImage::Image *image = nullptr;
-    const bool is_image = cdrom && path.size() > 4 &&
-                          (!strcasecmp(path.c_str() + path.size() - 4, ".cue") ||
-                           !strcasecmp(path.c_str() + path.size() - 4, ".iso"));
-    if (is_image) {
+    const auto format = cdrom ? HostVolume::DiscFormat(path) : HostVolume::CdFormat::Folder;
+    if (format != HostVolume::CdFormat::Folder) {
         image = new HostCdImage::Image;
         std::string error;
         if (!image->Open(path.c_str(), error)) {
@@ -642,7 +643,7 @@ static bool SwapMedium(X86::Application &app, char letter, const std::string &pa
             live_drives[index] = nullptr;
             live_images[index] = nullptr;
             host_roots[index] = RealPath(path);
-            host_sources[index] = RealPath(path);
+            host_sources[index] = {host_roots[index]};
             ClaimHostDrives();
             printf("NEO98 HOST medium %c: layer above %s\n", letter, path.c_str());
             fflush(stdout);
@@ -661,7 +662,7 @@ static bool SwapMedium(X86::Application &app, char letter, const std::string &pa
     live_drives[index] = drive;
     live_images[index] = image;
     host_roots[index] = drive ? RealPath(path) : std::string();
-    host_sources[index] = path.empty() ? std::string() : RealPath(path);
+    host_sources[index] = {path.empty() ? std::string() : RealPath(path), format};
     ClaimHostDrives();
     printf("NEO98 HOST medium %c: %s %s\n", letter, cdrom ? "cdrom" : "fixed", path.empty() ? "(none)" : path.c_str());
     fflush(stdout);
@@ -1934,7 +1935,8 @@ int main(int real_argc, char **real_argv)
         // Below a layer lies the folder a file of this Mac is found in.
         if (extra.below) { printf("NEO98 HOST drive %c: below %s\n", extra.letter, extra.below); host_roots[extra.letter - 'A'] = RealPath(extra.below); }
         else if (HostSettings::IsDirectory(extra.directory)) host_roots[extra.letter - 'A'] = RealPath(extra.directory);
-        host_sources[extra.letter - 'A'] = RealPath(extra.directory);
+        host_sources[extra.letter - 'A'] = {RealPath(extra.directory),
+            extra.cdrom ? HostVolume::DiscFormat(extra.directory) : HostVolume::CdFormat::Folder};
         if (extra.cdrom) { menu_state.cdrom = extra.directory; menu_state.cdrom_letter = extra.letter; }
         else if (extra.letter == 'D') menu_state.drive_d = extra.directory;
     }
@@ -2001,8 +2003,10 @@ int main(int real_argc, char **real_argv)
                 // The menu uses the mount point of an image; --cdrom can
                 // also name the ISO itself, and a disc of the Mac's own
                 // drive comes from HostDevices.
-                const auto &path = host_sources[i].empty() ? dos_directories[i] : host_sources[i];
-                if (HostVolume::DosCdrom(path)) dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true});
+                const auto &source = host_sources[i];
+                const auto &path = source.path.empty() ? dos_directories[i] : source.path;
+                if (HostVolume::DosCdrom(path, source.format))
+                    dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true});
             } else if (!dos_directories[i].empty())
                 dos_drives.push_back({letter, dos_directories[i].c_str(), false});
         }

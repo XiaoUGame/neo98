@@ -4,6 +4,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 #include <unistd.h>
@@ -40,7 +41,19 @@ static void ended(DosVm::Session *session, unsigned expected)
 
 int main(int argc, char **argv)
 {
-    assert(argc == 6);
+    assert(argc == 7);
+    // As on the Mac, keep the resolved path but use the selected name
+    // for the format: game.IsO points at disc.img, tracks.cue at broken.iso.
+    char image[PATH_MAX], cue[PATH_MAX];
+    assert(realpath(argv[3], image) && realpath(argv[6], cue));
+    assert(HostVolume::DosCdrom(image, HostVolume::DiscFormat(argv[3])));
+    assert(!HostVolume::DosCdrom(cue, HostVolume::DiscFormat(argv[6])));
+    // The Linux folder picker accepts directories regardless of suffix.
+    assert(HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Folder));
+    assert(HostVolume::DosCdrom(argv[4]));
+    assert(HostVolume::DosCdrom(argv[3]));
+    assert(!HostVolume::DosCdrom(argv[6]));
+    assert(!HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Iso));
     HostDosVm::Drive drives[26]{};
     drives[0] = {'G', argv[1], false};
     HostDosVm::Install(nullptr, drives, 1);
@@ -66,7 +79,7 @@ int main(int argc, char **argv)
     // A new session sees both an ISO and a CD folder as read-only CDs.
     for (int i = 3; i <= 4; ++i)
     {
-        drives[2] = {'D', argv[i], false, nullptr, nullptr, true};
+        drives[2] = {'D', i == 3 ? image : argv[i], false, nullptr, nullptr, true};
         HostDosVm::Install(nullptr, drives, 3);
         ended(start("D:\\WIN98", "DISC.COM"), 44);
         ended(start("G:\\", "FIND.COM"), 45);
