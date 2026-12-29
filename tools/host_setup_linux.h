@@ -86,11 +86,13 @@ inline std::string Script()
 }
 inline bool FirstRun(int argc, char **argv)
 {
-    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false;
+    bool app_mode = getenv("NEO98_APP_MODE") && !strcmp(getenv("NEO98_APP_MODE"), "1"), force = false, explicit_root = false, qemu = false;
     for (int i = 1; i < argc; ++i)
     {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) return true;
         if (!strcmp(argv[i], "--setup-linux")) force = app_mode = true;
+        // The setup of before, in a QEMU machine; without the flag Windows' Setup engine runs in Neo98 itself (tools/direct_setup.py).
+        if (!strcmp(argv[i], "--setup-qemu")) force = app_mode = qemu = true;
         if (!strcmp(argv[i], "--drive-c") || !strcmp(argv[i], "--system-tree") || !strcmp(argv[i], "--game-machine")) explicit_root = true;
     }
     if (!app_mode || (!force && (explicit_root || (getenv("NEO98_WIN98_ROOT") && Valid(getenv("NEO98_WIN98_ROOT")))))) return true;
@@ -162,6 +164,7 @@ inline bool FirstRun(int argc, char **argv)
         if (!preview_directory) { append("Could not create the temporary preview folder.\n"); continue; }
         const std::string preview_path = std::string(preview_directory) + "/live.png";
         std::vector<std::string> args{"python3", "-u", Script(), mode, from, "--target", to, "--work", DataDirectory() + "/setup", "--preview", preview_path};
+        if (qemu) args.push_back("--qemu");
         std::vector<char *> command; for (auto &argument : args) command.push_back(argument.data()); command.push_back(nullptr);
         GPid pid = 0; int input = -1, output = -1, errors = -1; GError *error = nullptr;
         if (!g_spawn_async_with_pipes(nullptr, command.data(), nullptr, GSpawnFlags(G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD), nullptr, nullptr,
@@ -208,8 +211,8 @@ inline bool FirstRun(int argc, char **argv)
         if (WIFEXITED(result) && WEXITSTATUS(result) == 0 && Valid(to)) { chosen = to; success = true; break; }
         if (WIFEXITED(result) && WEXITSTATUS(result) == 3)
         {
-            // The key: refused by Windows Setup, or malformed. Setup removed
-            // what it made; the next Install starts from the beginning.
+            // The key: refused by Windows, or malformed. The setup without QEMU keeps what it
+            // made before the key, and the next Install goes on there; the one with QEMU starts again.
             append("Windows Setup did not accept the product key. Check it and click Install again.\n");
             gtk_widget_grab_focus(key);
         }
