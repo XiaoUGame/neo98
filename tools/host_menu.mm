@@ -192,7 +192,7 @@ std::string com_endpoints[4];
         Push(Action::ExtraSoundFont);
     else if ([name isEqualToString:@"extra-soundfont"])
     {
-        const auto path = Choose(@"Choose an extra SoundFont (SF2) for User Bank 1", true, false);
+        const auto path = Choose(@"Choose a SoundFont (SF2) with extra sounds for a song", true, false);
         if (!path.empty())
             Push(Action::ExtraSoundFont, 0, path);
     }
@@ -583,12 +583,14 @@ bool Install()
             com_items[port] = Item(serial, @"", [NSString stringWithFormat:@"com-%d", port + 1], nil);
         // What the MIDI music of Windows and MS-DOS programs plays with.
         NSMenu *instruments = Submenu(machine, @"MIDI instruments");
+        Info(instruments).title = Tr(@"Instruments");
         soundfont_none_item = Item(instruments, @"Built-in tones", @"soundfont-none", nil);
         soundfont_item = Item(instruments, @"Choose SoundFont …", @"soundfont", nil);
         [instruments addItem:NSMenuItem.separatorItem];
-        extra_soundfont_none_item = Item(instruments, @"User Bank 1 empty", @"extra-soundfont-none", nil);
-        extra_soundfont_item = Item(instruments, @"Choose SoundFont for User Bank 1 …", @"extra-soundfont", nil);
-        extra_soundfont_item.toolTip = Tr(@"Some music brings a small SoundFont of its own, which a Sound Blaster AWE32 loads into User Bank 1.");
+        Info(instruments).title = Tr(@"Extra sounds for a song (optional)");
+        extra_soundfont_none_item = Item(instruments, @"None", @"extra-soundfont-none", nil);
+        extra_soundfont_item = Item(instruments, @"Choose extra SoundFont …", @"extra-soundfont", nil);
+        extra_soundfont_item.toolTip = Tr(@"Only for music that comes with a small SoundFont of its own. Instructions for a Sound Blaster AWE32 or AWE64 call this User Bank 1.");
         // The microphone of the Mac as the recording device of Windows.
         microphone_item = Item(machine, @"Microphone in Windows", @"microphone", nil);
         microphone_item.toolTip = Tr(@"Windows programs record through your Mac's microphone. macOS asks for permission on first use.");
@@ -750,8 +752,8 @@ void Update(const State &state)
         extra_soundfont_none_item.enabled = extra_soundfont_item.enabled = soundfont;
         extra_soundfont_none_item.state = extra ? NSControlStateValueOff : NSControlStateValueOn;
         extra_soundfont_item.state = extra ? NSControlStateValueOn : NSControlStateValueOff;
-        extra_soundfont_item.title = extra ? ([NSString stringWithUTF8String:("User Bank 1: " + Leaf(state.extra_soundfont) + " …").c_str()] ?: @"User Bank 1 …")
-                                           : Tr(@"Choose SoundFont for User Bank 1 …");
+        extra_soundfont_item.title = extra ? ([NSString stringWithUTF8String:("Extra: " + Leaf(state.extra_soundfont) + " …").c_str()] ?: @"Extra SoundFont …")
+                                           : Tr(@"Choose extra SoundFont …");
         reboot_item.title = Tr(state.hang ? @"Restart (guest not responding)" : @"Restart");
         mouse_item.enabled = state.mouse == 1;
         mouse_item.title = Tr(state.mouse == 2 ? @"Mouse released (click the window to capture it)"

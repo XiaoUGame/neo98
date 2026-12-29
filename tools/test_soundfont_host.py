@@ -139,8 +139,8 @@ def main():
                ('a file that is none is refused', f'NEO98 HOST soundfont {broken}: This is not a SoundFont file.' in log),
                ('the music changes its instrument while it plays', heard == [440, 880]),
                ('settings.ini names the SoundFont', setting() == str(font)),
-               ('User Bank 1 has no choice with the built-in tones', 'User Bank 1 … [extra-soundfont] (disabled)' in log),
-               ('User Bank 1 takes its SoundFont', f'NEO98 HOST extra soundfont {extra}: loaded' in log and 'User Bank 1: Extra.sf2' in log),
+               ('User Bank 1 has no choice with the built-in tones', 'Choose extra SoundFont … [extra-soundfont] (disabled)' in log),
+               ('User Bank 1 takes its SoundFont', f'NEO98 HOST extra soundfont {extra}: loaded' in log and 'Extra: Extra.sf2' in log),
                ('settings.ini names that one too', setting('soundfont.extra') == str(extra))]
     log, heard = run('keep', ['0:wait=Shell_TrayWnd', '15:menu=soundfont-none', '19:menu=quit'])
     checks += [('the next start loads it', f'NEO98 HOST soundfont {font}: loaded' in log),

@@ -115,14 +115,18 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Elegir SoundFont…",
         @"Choose a SoundFont (SF2) for MIDI music" :
             @"Elija un SoundFont (SF2) para la música MIDI",
-        @"User Bank 1 empty" :
-            @"Banco de usuario 1 vacío",
-        @"Choose SoundFont for User Bank 1 …" :
-            @"Elegir SoundFont para el banco de usuario 1…",
-        @"Choose an extra SoundFont (SF2) for User Bank 1" :
-            @"Elija otro SoundFont (SF2) para el banco de usuario 1",
-        @"Some music brings a small SoundFont of its own, which a Sound Blaster AWE32 loads into User Bank 1." :
-            @"Algunas piezas traen un pequeño SoundFont propio, que una Sound Blaster AWE32 carga en el banco de usuario 1.",
+        @"Instruments" :
+            @"Instrumentos",
+        @"Extra sounds for a song (optional)" :
+            @"Sonidos adicionales para una pieza (opcional)",
+        @"None" :
+            @"Ninguno",
+        @"Choose extra SoundFont …" :
+            @"Elegir SoundFont adicional…",
+        @"Choose a SoundFont (SF2) with extra sounds for a song" :
+            @"Elija un SoundFont (SF2) con sonidos adicionales para una pieza",
+        @"Only for music that comes with a small SoundFont of its own. Instructions for a Sound Blaster AWE32 or AWE64 call this User Bank 1." :
+            @"Solo para música que trae un pequeño SoundFont propio. Las instrucciones de una Sound Blaster AWE32 o AWE64 lo llaman banco de usuario 1.",
         @"Serial ports" :
             @"Puertos serie",
         @"disconnected" :

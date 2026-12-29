@@ -11,10 +11,11 @@ same notes sound with the instruments of that file.
   `--soundfont FILE.SF2` on the command line. A game machine takes the choice
   of the machine it is made from. If the file is missing at the start, the
   built-in tones play and the setting stays.
-- **User Bank 1:** some music brings a small SoundFont of its own, such as the
+- **Extra sounds for a song:** some music brings a small SoundFont of its own, such as the
   demo songs on the CD of the Sound Blaster AWE64. Machine > MIDI instruments >
-  Choose SoundFont for User Bank 1… adds it to the chosen SoundFont, as the
-  control panel of the AWE32 does; User Bank 1 empty takes it out. The setting
+  Choose extra SoundFont… adds it to the chosen SoundFont, which stays the
+  normal set of instruments; None takes it out. Creative's instructions call
+  this User Bank 1: the normal set is bank 0. The setting
   is `audio.soundfont.extra`, the option `--soundfont-extra`. It needs a chosen
   SoundFont: the built-in tones have no banks.
 - **What uses it:** `midiOut` and `midiStream`, MIDI files through MCI (Media

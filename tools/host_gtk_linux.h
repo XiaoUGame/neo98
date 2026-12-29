@@ -127,7 +127,7 @@ inline void Choose(const std::string &action)
     const char *title = action == "drive-d"                             ? "Mount a folder as drive D:"
                         : action == "cdrom" || action == "cdrom-folder" ? "Mount CD-ROM"
                         : action == "soundfont"                         ? "Choose a SoundFont (SF2) for MIDI music"
-                        : action == "extra-soundfont"                   ? "Choose an extra SoundFont (SF2) for User Bank 1"
+                        : action == "extra-soundfont"                   ? "Choose a SoundFont (SF2) with extra sounds for a song"
                                                                         : "Open program";
     GtkFileChooserNative *dialog = gtk_file_chooser_native_new(title, shell ? GTK_WINDOW(shell) : nullptr,
                                                                action == "drive-d" || action == "cdrom-folder"
@@ -376,11 +376,19 @@ inline GtkWidget *MenuBar()
     Item(menu, "Mouse wheel follows _focus", "wheel-focus", true);
     Item(menu, "_Microphone in Windows", "microphone", true);
     GtkWidget *instruments = Submenu(menu, "MIDI _instruments");
+    const auto heading = [&](const char *text) {
+        GtkWidget *item = gtk_menu_item_new_with_label(text);
+        gtk_widget_set_sensitive(item, FALSE);
+        gtk_menu_shell_append(GTK_MENU_SHELL(instruments), item);
+    };
+    heading("Instruments");
     Item(instruments, "_Built-in tones", "soundfont-none", true);
     Item(instruments, "_Choose SoundFont…", "soundfont", true);
     Separator(instruments);
-    Item(instruments, "User Bank 1 _empty", "extra-soundfont-none", true);
-    Item(instruments, "Choose SoundFont for _User Bank 1…", "extra-soundfont", true);
+    // User Bank 1 of a Sound Blaster AWE32.
+    heading("Extra sounds for a song (optional)");
+    Item(instruments, "_None", "extra-soundfont-none", true);
+    Item(instruments, "Choose _extra SoundFont…", "extra-soundfont", true);
     Separator(menu);
     Item(menu, "_Save state", "state-save");
     Item(menu, "_Load latest state", "state-load");
@@ -494,8 +502,8 @@ inline void Update(const HostMenu::State &state)
     for (const char *name : {"extra-soundfont-none", "extra-soundfont"})
         if (checks.count(name)) gtk_widget_set_sensitive(checks[name], !state.soundfont.empty());
     if (auto found = checks.find("extra-soundfont"); found != checks.end())
-        gtk_menu_item_set_label(GTK_MENU_ITEM(found->second), state.extra_soundfont.empty() ? "Choose SoundFont for User Bank 1…"
-            : ("User Bank 1: " + state.extra_soundfont.substr(state.extra_soundfont.rfind('/') + 1) + "…").c_str());
+        gtk_menu_item_set_label(GTK_MENU_ITEM(found->second), state.extra_soundfont.empty() ? "Choose extra SoundFont…"
+            : ("Extra: " + state.extra_soundfont.substr(state.extra_soundfont.rfind('/') + 1) + "…").c_str());
     Check("seamless", state.seamless);
     Check("seamless-taskbar", state.seamless_taskbar);
     Check("seamless-windows", state.seamless_windows);
