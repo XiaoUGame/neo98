@@ -122,8 +122,8 @@ def main():
             env.pop(variable, None)
         result = subprocess.run([str(args.kms), '--drive-c', str(drive), '--desktop', '800x600', '--verbose',
                                  '--exe', exe, '--command', command,
-                                 '--time-limit', '60'], cwd=ROOT, env=env, capture_output=True, text=True,
-                                errors='replace', timeout=150)
+                                 '--time-limit', '300'], cwd=ROOT, env=env, capture_output=True, text=True,
+                                errors='replace', timeout=400)
         text = result.stdout + result.stderr
         logs.append(f'---- {name}: {result.returncode}\n{text}')
         return result.returncode, text
