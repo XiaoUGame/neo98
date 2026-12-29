@@ -763,7 +763,11 @@ class Machine
     }
     void Key(unsigned vk, unsigned scan, bool extended, bool down)
     {
-        unsigned key = scan ? RetroKeyFromScancode(scan, extended) : RETROK_UNKNOWN;
+        // Pause has the scan code of Num Lock, and Break (Ctrl and Pause) the
+        // one of Scroll Lock; the core makes Break of Pause while Ctrl is down.
+        unsigned key = vk == 0x13 || vk == 0x03 ? RETROK_PAUSE
+                       : scan                   ? RetroKeyFromScancode(scan, extended)
+                                                : RETROK_UNKNOWN;
         if (key == RETROK_UNKNOWN) key = RetroKey(vk, scan, extended);
         if (key == RETROK_UNKNOWN || state_loading) return;
         std::lock_guard<std::mutex> guard(lock);

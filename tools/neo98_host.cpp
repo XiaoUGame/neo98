@@ -16,6 +16,7 @@
 #include "guest_screen_scale.h"
 #include "host_audio.h"
 #include "host_menu.h"
+#include "host_send_key.h"
 #include "host_pasteboard.h"
 #include "../src/host_clipboard.h"
 #include "host_gpu.h"
@@ -4700,6 +4701,12 @@ int main(int real_argc, char **real_argv)
                 fflush(stdout);
                 break;
             }
+            case HostMenu::Action::SendKey:
+                host_activation(true, "a key from the menu");
+                HostSendKey::Send(*a, request.value);
+                a->KeyboardModifiers(guest_modifiers());
+                last_input_time = std::chrono::steady_clock::now();
+                break;
             case HostMenu::Action::Minimize: {
                 // Cmd+M. In the seamless view the guest's foreground window
                 // is minimized as by its own button (SC_MINIMIZE), and its
