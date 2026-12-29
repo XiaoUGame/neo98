@@ -107,6 +107,26 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Elegir la unidad D:…",
         @"D: not mounted" :
             @"D: sin montar",
+        @"MIDI instruments" :
+            @"Instrumentos MIDI",
+        @"Built-in tones" :
+            @"Tonos integrados",
+        @"Choose SoundFont …" :
+            @"Elegir SoundFont…",
+        @"Choose a SoundFont (SF2) for MIDI music" :
+            @"Elija un SoundFont (SF2) para la música MIDI",
+        @"Instruments" :
+            @"Instrumentos",
+        @"Extra sounds for a song (optional)" :
+            @"Sonidos adicionales para una pieza (opcional)",
+        @"None" :
+            @"Ninguno",
+        @"Choose extra SoundFont …" :
+            @"Elegir SoundFont adicional…",
+        @"Choose a SoundFont (SF2) with extra sounds for a song" :
+            @"Elija un SoundFont (SF2) con sonidos adicionales para una pieza",
+        @"Only for music that comes with a small SoundFont of its own. Instructions for a Sound Blaster AWE32 or AWE64 call this User Bank 1." :
+            @"Solo para música que trae un pequeño SoundFont propio. Las instrucciones de una Sound Blaster AWE32 o AWE64 lo llaman banco de usuario 1.",
         @"Serial ports" :
             @"Puertos serie",
         @"disconnected" :

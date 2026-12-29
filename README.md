@@ -87,6 +87,8 @@ Setup works the same way as on the Mac: choose your CD image, type in your produ
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder.
 
+**Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, get a SoundFont (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64) and choose it with **Machine → MIDI instruments → Choose SoundFont…**. It works at once, also for music that is playing. [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details.
+
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 
 **Full screen.** **View → Fullscreen** (Control-Command-F) fills the whole screen, up to the camera housing of a MacBook. The menu bar and the Dock stay hidden there, so the top and the bottom of the Windows desktop can be clicked; Control-Shift-M shows the menu bar and hides it again. If the text is too small there, choose a smaller screen area with the shape of your screen in Display Properties, on the Settings page: 1152 by 744 instead of 1728 by 1117, for example.
