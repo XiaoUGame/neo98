@@ -65,8 +65,8 @@ def main():
         return 77
     # Not build/dotnet: that holds the drive with the framework, and this folder is emptied.
     out = neo98.output_directory('dotnet-host')
-    if out.resolve() == source or out.resolve() in source.parents:
-        raise SystemExit(f'{args.drive} is inside {out}, which this test empties')
+    if out.resolve() == source or out.resolve() in source.parents or source in out.resolve().parents:
+        raise SystemExit(f'{args.drive} and {out}, which this test empties, lie one inside the other')
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     drive = out / 'c'
