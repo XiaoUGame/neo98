@@ -140,7 +140,7 @@ def dos_vm_objects(flags, cache):
     # The core is a dynamic library the provider opens once per session;
     # the provider knows where it lies.
     core = core_dylib()
-    objects = compile_objects(ROOT, [ROOT / 'tools/host_dos_vm.cpp'], [*flags, f'-DNEO98_DOSBOX_CORE="{core.relative_to(ROOT)}"', f'-DNEO98_DOS_CORE_ID="{state_identity()}"'],
+    objects = compile_objects(ROOT, [ROOT / 'tools/host_dos_vm.cpp', ROOT / 'tools/host_soundfont.cpp'], [*flags, f'-DNEO98_DOSBOX_CORE="{core.relative_to(ROOT)}"', f'-DNEO98_DOS_CORE_ID="{state_identity()}"'],
                               neo98.tool_environment(), cache)
     return objects
 
@@ -626,6 +626,8 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
     """
     replaced = replaced or {}
     hives_only = source in ('neo98_linux.cpp', 'neo98_cli.cpp', 'neo98_kms.cpp')
+    if source == 'neo98_cli.cpp' and sys.platform == 'darwin':
+        link_flags = [*link_flags, '-liconv']   # the console's code pages; a library of its own on macOS
     # The headless probe of the tests and the runner of the Linux session's
     # cursor bounds are built as the hosts are too: they read the tables of
     # drive C: when they start (tools/probe_application.cpp,

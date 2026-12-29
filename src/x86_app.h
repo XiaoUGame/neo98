@@ -202,6 +202,10 @@ class Application final : private Pe32::AddressSpace
     // that started another program and left is out of the picture; what
     // decides is the last process still running.
     static bool SessionWaitingForInput();
+    // For a run nobody watches (neo98-cli with NEO98_CLI_IDLE_SKIP_MS): the turns the threads of all processes have had,
+    // and the clock of the machine put forward, for the time in which nothing could run.
+    static unsigned long long turns_total;
+    static void AdvanceClock(unsigned long long microseconds);
     // How many records of the session-wide named-object namespace still have
     // a handle on them. A test uses it to see that a session leaves none.
     static unsigned LiveKernelObjects();
@@ -435,6 +439,8 @@ class Application final : private Pe32::AddressSpace
     static Application *Win32StandInProcess(unsigned word);
     bool Win32ModulePath(const Application &other, char *path, unsigned capacity);
     static unsigned Win32ExpectedVersion(const Application &other);
+    Application *Win16ForeignProgram(const char *bare) const;
+    unsigned Win16ForeignModule(const Application &other) const;
     unsigned Win16ForeignInstance(unsigned hwnd) const;
     unsigned Win16StartError(const char *command);
     // The selector of the task database of a 16-bit program's process, or 0,
@@ -2278,6 +2284,7 @@ private:
         ~Win16TaskStack();
     };
     bool Win16Descriptor(unsigned selector);
+    void Win16ReloadSegments(unsigned selector);
     unsigned Win16Segment(unsigned base, unsigned limit, bool code, bool big);
     void Win16FreeSelector(unsigned selector);
     unsigned Win16Linear(unsigned selector, unsigned offset) const;
@@ -2750,6 +2757,7 @@ private:
     // DelModule.
     bool Win16FreeLibrary(unsigned word);
     bool Win16CallExit(Win16Module &);
+    Win16Module *Win16NextLibrary(Win16Module &, bool *seen);
     bool Win16EnterLibraries(Win16Module &);
     bool Win16EnterLibraries();
 
