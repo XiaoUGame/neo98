@@ -56,6 +56,7 @@ enum class Action
     Microphone, // Machine > Microphone in Windows; value 1 gives Windows the host's microphone
     Update,          // Neo98 > Check for updates ... (tools/host_update.h): what the title of the item says
     SoundFont,       // Machine > MIDI instruments; path the SoundFont file, empty for the built-in tones
+    ExtraSoundFont,  // the same menu, the SoundFont of User Bank 1; empty for none
     UpdateAutomatic, // Neo98 > Install updates automatically; value 1 turns it on
 };
 struct Request
@@ -98,6 +99,7 @@ struct State
     bool microphone = true;  // Windows sees the host's microphone as its recording device (src/sound.h)
     std::string soundfont;   // host path of the SoundFont MIDI plays with, empty for the built-in tones
     std::string soundfont_kept; // the one the settings name, also while its file is missing
+    std::string extra_soundfont, extra_soundfont_kept; // the same for User Bank 1, empty for none
     std::string address;     // the card's address as the guest sees it, empty without one
     // The title of the item for updates (tools/host_update.h); empty in a
     // build that does not update itself, whose menu has neither item. Busy

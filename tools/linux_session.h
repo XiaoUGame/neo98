@@ -53,6 +53,7 @@ struct Options
     unsigned seconds = 0, scale = 1, desktop_width = 0, desktop_height = 0;
     // --soundfont FILE, tools/host_soundfont.h; empty for the built-in tones.
     std::string soundfont;
+    std::string extra_soundfont; // --soundfont-extra FILE, for User Bank 1
     // --refresh-rate N|monitor, tools/host_refresh.h.
     unsigned refresh = HostRefresh::Usual;
     bool quiet = true, offline = false, fullscreen = false, help = false, wifi = false, microphone = true;
@@ -134,6 +135,8 @@ inline bool Parse(int argc, char **argv, Options &out)
         }
         else if (option == "--soundfont")
         { const char *value = next(); if (!value) return false; out.soundfont = value; }
+        else if (option == "--soundfont-extra")
+        { const char *value = next(); if (!value) return false; out.extra_soundfont = value; }
         else if (option == "--refresh-rate")
         {
             const char *value = next();
@@ -179,6 +182,7 @@ inline void Help(bool window)
            "  --wifi                Expose host Wi-Fi in Windows\n"
            "  --no-microphone       Disable the Windows microphone\n"
            "  --soundfont FILE      SoundFont (SF2) that MIDI music plays with\n"
+           "  --soundfont-extra FILE  Extra SoundFont for User Bank 1\n"
            "  --net-listen ADDRESS   127.0.0.1, any or an IPv4 address for game servers\n"
            "  --desktop WIDTHxHEIGHT  Guest desktop size\n"
            "  --refresh-rate N      Refresh rate of Windows, 60 (the default) to 240, or monitor\n"

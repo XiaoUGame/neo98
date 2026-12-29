@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 import neo98  # noqa: E402
 from build_dosbox_pure import core_dylib  # noqa: E402
-from soundfont_fixture import soundfont  # noqa: E402
+from soundfont_fixture import EXTRA, soundfont  # noqa: E402
 
 
 def main():
@@ -28,12 +28,13 @@ def main():
     files = {'good.sf2': (2, 1), 'old.sbk': (1, 0), 'packed.sf3': (3, 0)}
     for name, version in files.items():
         (out / name).write_bytes(soundfont(version))
+    (out / 'extra.sf2').write_bytes(soundfont(sounds=EXTRA))
     binary = out / 'test-soundfont'
     subprocess.run(['clang++', '-std=c++17', '-O1', '-g', '-fsanitize=address,undefined', '-fno-sanitize-recover=undefined',
                     '-fno-sanitize=function', '-pthread',
                     *(str(ROOT / n) for n in ('tools/test_soundfont.cpp', 'tools/host_soundfont.cpp', 'src/sound_synth.cpp')),
                     '-o', str(binary)], check=True, env=neo98.tool_environment(), cwd=ROOT)
-    return subprocess.run([str(binary), *(str(out / n) for n in files), str(out / 'damaged.sf2')], timeout=300).returncode
+    return subprocess.run([str(binary), *(str(out / n) for n in files), str(out / 'damaged.sf2'), str(out / 'extra.sf2')], timeout=300).returncode
 
 
 if __name__ == '__main__':

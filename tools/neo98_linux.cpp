@@ -714,6 +714,15 @@ int main(int argc, char **argv)
         printf("NEO98 HOST soundfont %s: %s\n", options.soundfont.c_str(), okay ? "loaded" : error.c_str());
         fflush(stdout);
     }
+    menu.extra_soundfont_kept = options.extra_soundfont;
+    if (!options.extra_soundfont.empty())
+    {
+        std::string error;
+        const bool okay = HostSoundFont::ChooseExtra(options.extra_soundfont, error);
+        if (okay) menu.extra_soundfont = options.extra_soundfont;
+        printf("NEO98 HOST extra soundfont %s: %s\n", options.extra_soundfont.c_str(), okay ? "loaded" : error.c_str());
+        fflush(stdout);
+    }
     menu.net_listen = session.network.ListenPolicy();
     printf("NEO98 network listen=%s\n", menu.net_listen.c_str());
     menu.seamless = options.seamless;
@@ -1784,6 +1793,16 @@ int main(int argc, char **argv)
                 if (okay) menu.soundfont = menu.soundfont_kept = request.path;
                 else HostMenu::Notice("Could not use the SoundFont", (error + " The instruments were not changed.").c_str());
             }
+            else if (request.action == Action::ExtraSoundFont)
+            {
+                std::string error;
+                const bool okay = HostSoundFont::ChooseExtra(request.path, error);
+                printf("NEO98 HOST extra soundfont %s: %s\n", request.path.empty() ? "(none)" : request.path.c_str(),
+                       okay ? "loaded" : error.c_str());
+                fflush(stdout);
+                if (okay) menu.extra_soundfont = menu.extra_soundfont_kept = request.path;
+                else HostMenu::Notice("Could not use the SoundFont", (error + " The instruments were not changed.").c_str());
+            }
             else if (request.action == Action::Report)
                 session.Report("host-request");
             else if (request.action == Action::Preferences)
@@ -1853,6 +1872,7 @@ int main(int argc, char **argv)
                 make.source.scale = menu.scale;
                 make.source.refresh = menu.refresh;
                 make.source.soundfont = menu.soundfont_kept;
+                make.source.extra_soundfont = menu.extra_soundfont_kept;
                 make.source.seamless = menu.seamless;
                 make.source.online = menu.online;
                 make.source.net_listen = menu.net_listen;
@@ -2616,6 +2636,7 @@ int main(int argc, char **argv)
         arguments.emplace_back(menu.wifi ? "--wifi" : "--no-wifi");
         arguments.emplace_back(menu.microphone ? "--microphone" : "--no-microphone");
         arguments.insert(arguments.end(), {"--soundfont", menu.soundfont_kept});
+        arguments.insert(arguments.end(), {"--soundfont-extra", menu.extra_soundfont_kept});
         arguments.insert(arguments.end(), {"--net-listen", menu.net_listen});
         arguments.emplace_back(menu.seamless_taskbar ? "--seamless-taskbar" : "--seamless-no-taskbar");
         arguments.emplace_back(menu.seamless_windows ? "--seamless-windows" : "--seamless-layer");

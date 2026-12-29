@@ -6,7 +6,10 @@ Key 69 (440 Hz) sounds as
 - program 40:                a sine of  880 Hz
 - bank 8, program 40:        a sine of 1760 Hz
 - the percussion of bank 128: a sine of 3520 Hz
-The notes hold while the key is down.
+The notes hold while the key is down. EXTRA is a second set for User Bank 1:
+- program 0:                 a sine of  660 Hz
+- bank 1, program 3:         a sine of 1100 Hz
+- the percussion of bank 128: a sine of 2200 Hz
 """
 import math
 import struct
@@ -19,8 +22,11 @@ def chunk(name, data):
     return name + struct.pack('<I', len(data)) + data + bytes(len(data) & 1)
 
 
-def soundfont(version=(2, 1)):
-    sounds = [('A440', 0, 0, 440), ('A880', 40, 0, 880), ('A1760', 40, 8, 1760), ('Drum', 0, 128, 3520)]
+MAIN = [('A440', 0, 0, 440), ('A880', 40, 0, 880), ('A1760', 40, 8, 1760), ('Drum', 0, 128, 3520)]
+EXTRA = [('E660', 0, 0, 660), ('C1100', 3, 1, 1100), ('Drum', 0, 128, 2200)]
+
+
+def soundfont(version=(2, 1), sounds=MAIN):
     samples = b''
     phdr = pbag = pgen = inst = ibag = igen = shdr = b''
     for index, (name, program, bank, pitch) in enumerate(sounds):

@@ -10,4 +10,8 @@ namespace HostSoundFont
 // tones of the synthesizer. False, with a sentence for the person in `error`
 // and nothing changed, when the file cannot be used.
 bool Choose(const std::string &path, std::string &error);
+// The same for an extra SoundFont on top of that one, the User Bank 1 of an
+// AWE32: its bank 0 answers as bank 1, its bank 1 as bank 2 and so on. It
+// sounds while a SoundFont of Choose does; the built-in tones have no banks.
+bool ChooseExtra(const std::string &path, std::string &error);
 } // namespace HostSoundFont

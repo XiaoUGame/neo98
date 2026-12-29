@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The synthesizer with and without a SoundFont (tools/test_soundfont.py).
-// argv: the good file, an SF1 and an SF3 one, a scratch file.
+// argv: the good file, an SF1 and an SF3 one, a scratch file, the extra one.
 #include "../src/sound.h"
 #include "../src/sound_synth.h"
 #include "host_soundfont.h"
@@ -47,7 +47,7 @@ static void Program(Sound::Synth &s, unsigned channel, unsigned program) { s.Sho
 
 int main(int argc, char **argv)
 {
-    if (argc != 5) return 2;
+    if (argc != 6) return 2;
     const std::string good = argv[1];
     std::string error;
     static Sound::Synth synth;
@@ -118,6 +118,74 @@ int main(int argc, char **argv)
     synth.Reset();
     Expect(!synth.Sounding(), "a reset ends everything");
 
+    // Instruments the file does not have.
+    const auto plays = [&](unsigned channel, double pitch, const char *what) {
+        On(synth, channel);
+        const Heard heard = Listen(synth);
+        Expect(Near(heard.pitch, pitch), what, heard.pitch);
+        Off(synth, channel);
+        Listen(synth);
+        Expect(!synth.Sounding(), "  and its note ends");
+    };
+    Program(synth, 3, 41);
+    plays(3, 880, "a missing program is one of its family");
+    Program(synth, 3, 5);
+    plays(3, 440, "also below another that is there");
+    Program(synth, 3, 36);
+    plays(3, 880, "without a family the closest program");
+    Control(synth, 3, 0, 8);
+    Control(synth, 3, 32, 0);
+    Program(synth, 3, 40);
+    plays(3, 1760, "a variation whose bank comes in both controllers");
+    Program(synth, 3, 41);
+    plays(3, 880, "a missing variation is the program of bank 0");
+    Program(synth, 9, 48);
+    plays(9, 3520, "a missing kit is the standard one");
+    synth.Reset();
+
+    // The extra file, User Bank 1.
+    Control(synth, 4, 0, 1);
+    Program(synth, 4, 0);
+    plays(4, 440, "without an extra file User Bank 1 is the main one");
+    Expect(HostSoundFont::ChooseExtra(argv[5], error), "the extra SoundFont loads");
+    plays(4, 660, "its bank 0 is User Bank 1, in a running program");
+    Program(synth, 4, 40);
+    plays(4, 880, "what it does not have comes from the main one");
+    Control(synth, 4, 0, 2);
+    Program(synth, 4, 3);
+    plays(4, 1100, "its bank 1 is bank 2");
+    Control(synth, 4, 0, 0);
+    Program(synth, 4, 0);
+    plays(4, 440, "bank 0 stays the main one");
+    Control(synth, 4, 0, 1);
+    plays(4, 660, "a user bank counts at once");
+    Control(synth, 4, 0, 0);
+    Control(synth, 4, 32, 1);
+    Program(synth, 4, 0);
+    plays(4, 660, "a bank in controller 32");
+    Program(synth, 9, 0);
+    plays(9, 3520, "the percussion stays the main one");
+    Control(synth, 9, 0, 1);
+    Program(synth, 9, 0);
+    plays(9, 2200, "until its channel takes User Bank 1");
+    On(synth, 4);
+    On(synth, 0);
+    Control(synth, 0, 7, 0);
+    h = Listen(synth);
+    Expect(Near(h.pitch, 660), "both sound together, each channel with its volume", h.pitch);
+    synth.AllNotesOff();
+    Listen(synth);
+    Expect(!synth.Sounding(), "all notes off in both");
+    Expect(!HostSoundFont::ChooseExtra(argv[2], error) && error.find("SBK") != std::string::npos, "an SF1 file is refused there too");
+    plays(4, 660, "and the extra one stays");
+    Expect(HostSoundFont::Choose("", error), "the built-in tones");
+    plays(4, 440, "have no User Bank 1");
+    Expect(HostSoundFont::Choose(good, error), "the main file again");
+    plays(4, 660, "finds the extra one still there");
+    Expect(HostSoundFont::ChooseExtra("", error), "the extra one goes");
+    plays(4, 440, "and User Bank 1 is the main one again");
+    synth.Reset();
+
     // The owners put a new state over an old one.
     On(synth, 0);
     synth = Sound::Synth{};
@@ -185,6 +253,7 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < 100; ++i)
     {
         HostSoundFont::Choose(i & 1 ? good : std::string(), error);
+        HostSoundFont::ChooseExtra(i & 2 ? argv[5] : "", error);
         std::lock_guard<std::mutex> hold(lock);
         On(synth, i & 15, 40 + i % 60);
     }

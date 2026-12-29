@@ -43,42 +43,130 @@ using U = unsigned;
 constexpr int Voices = 160;
 constexpr long Largest = 1024L * 1024 * 1024;
 
-std::mutex font_lock; // the font and the count of its players
-tsf *font = nullptr;
+std::mutex font_lock; // the fonts and the counts of their players
+tsf *font = nullptr, *extra_font = nullptr;
 
+constexpr int Percussion = 128; // the bank of the drum kits
+
+// The preset of a font closest to a program that it does not have: one of the
+// same General MIDI family (eight programs of one kind) before any other, the
+// lower of two at the same distance.
+int Nearest(const tsf *of, int program, bool any_bank)
+{
+    int best = -1, least = 0;
+    for (int i = 0; i < of->presetNum; ++i)
+    {
+        const int bank = of->presets[i].bank, have = of->presets[i].preset;
+        if (any_bank ? bank == Percussion : bank != 0) continue;
+        const int far = (have / 8 != program / 8 ? 0x100000 : 0) + abs(have - program) * 2 + (have > program);
+        if (best < 0 || far < least) { best = i; least = far; }
+    }
+    return best;
+}
+// What a font without an instrument plays in its place: the program of bank 0
+// for a variation, the standard kit for a kit, else the closest one. -1 is
+// only for a font with nothing but percussion.
+int Find(const tsf *of, bool drums, int bank, int program)
+{
+    int index = -1;
+    if (drums)
+    {
+        index = tsf_get_presetindex(of, Percussion, program);
+        if (index < 0) index = tsf_get_presetindex(of, Percussion, 0);
+    }
+    if (index < 0) index = tsf_get_presetindex(of, bank, program);
+    if (index < 0) index = tsf_get_presetindex(of, 0, program);
+    if (index < 0) index = Nearest(of, program, false);
+    if (index < 0) index = Nearest(of, program, true);
+    return index;
+}
+
+// Both fonts hear all of a channel but its notes, which go to the one that has
+// the instrument.
 struct Player final : Sound::Instruments
 {
-    tsf *sound;
-    explicit Player(tsf *of) : sound(of) {}
+    tsf *sound, *extra;
+    struct Part
+    {
+        int bank[2] = {0, 0}, program = 0; // the bank of controllers 0 and 32
+        tsf *plays = nullptr;
+    } parts[Sound::MidiChannels];
+    Player(tsf *of, tsf *more) : sound(of), extra(more) {}
     ~Player() override
     {
         std::lock_guard<std::mutex> hold(font_lock);
+        tsf_close(extra);
         tsf_close(sound);
+    }
+    // Controller 0 names the bank on an AWE32 and a Roland GS; Yamaha XG
+    // leaves it 0 and uses 32.
+    static int Bank(const Part &part) { return part.bank[0] ? part.bank[0] : part.bank[1]; }
+    bool SelectExtra(int channel)
+    {
+        Part &part = parts[channel];
+        const int bank = Bank(part);
+        if (!extra || !bank) return false;
+        if (channel == 9 && bank != 1) return false;
+        const int index = tsf_get_presetindex(extra, channel == 9 ? Percussion : bank - 1, part.program);
+        if (index < 0) return false;
+        tsf_channel_set_presetindex(extra, channel, index);
+        part.plays = extra;
+        return true;
+    }
+    void Select(int channel)
+    {
+        if (SelectExtra(channel)) return;
+        Part &part = parts[channel];
+        const int index = Find(sound, channel == 9, Bank(part), part.program);
+        part.plays = index < 0 ? nullptr : sound;
+        if (index >= 0) tsf_channel_set_presetindex(sound, channel, index);
     }
     void Message(U status, U data1, U data2) override
     {
         const int channel = int(status & 0xf);
+        Part &part = parts[channel];
+        const auto both = [&](auto &&tell) { tell(sound); if (extra) tell(extra); };
         switch (status & 0xf0)
         {
-        case 0x80: tsf_channel_note_off(sound, channel, int(data1)); break;
-        case 0x90: tsf_channel_note_on(sound, channel, int(data1), float(data2) / 127.0f); break;
-        case 0xb0: tsf_channel_midi_control(sound, channel, int(data1), int(data2)); break;
-        case 0xc0: tsf_channel_set_presetnumber(sound, channel, int(data1), channel == 9); break;
-        case 0xe0: tsf_channel_set_pitchwheel(sound, channel, int(data2 << 7 | data1)); break;
+        case 0x80: both([&](tsf *to) { tsf_channel_note_off(to, channel, int(data1)); }); break;
+        case 0x90:
+            if (part.plays) tsf_channel_note_on(part.plays, channel, int(data1), float(data2) / 127.0f);
+            break;
+        case 0xb0:
+            both([&](tsf *to) { tsf_channel_midi_control(to, channel, int(data1), int(data2)); });
+            if (data1 == 121) part.bank[0] = part.bank[1] = 0;
+            if (data1 != 0 && data1 != 32) break;
+            part.bank[data1 / 32] = int(data2);
+            if (!data1) part.bank[1] = 0;
+            // A bank counts from the next program on. The AWE32 took a user
+            // bank at once, and music written for it depends on that.
+            SelectExtra(channel);
+            break;
+        case 0xc0: part.program = int(data1); Select(channel); break;
+        case 0xe0: both([&](tsf *to) { tsf_channel_set_pitchwheel(to, channel, int(data2 << 7 | data1)); }); break;
         default: break;
         }
     }
-    void AllNotesOff() override { tsf_note_off_all(sound); }
-    void Render(short *out, U frames) override { tsf_render_short(sound, out, int(frames), 0); }
-    bool Sounding() const override { return tsf_active_voice_count(sound) != 0; }
+    void AllNotesOff() override { tsf_note_off_all(sound); if (extra) tsf_note_off_all(extra); }
+    void Render(short *out, U frames) override
+    {
+        tsf_render_short(sound, out, int(frames), 0);
+        if (extra) tsf_render_short(extra, out, int(frames), 1);
+    }
+    bool Sounding() const override { return tsf_active_voice_count(sound) || (extra && tsf_active_voice_count(extra)); }
 };
+// Under font_lock.
+tsf *Copy(tsf *of)
+{
+    tsf *copy = of ? tsf_copy(of) : nullptr;
+    if (copy && !tsf_set_max_voices(copy, Voices)) { tsf_close(copy); return nullptr; }
+    return copy;
+}
 Sound::Instruments *Create()
 {
     std::lock_guard<std::mutex> hold(font_lock);
-    tsf *copy = font ? tsf_copy(font) : nullptr;
-    if (!copy) return nullptr;
-    if (!tsf_set_max_voices(copy, Voices)) { tsf_close(copy); return nullptr; }
-    return new Player(copy);
+    tsf *copy = Copy(font);
+    return copy ? new Player(copy, Copy(extra_font)) : nullptr;
 }
 
 U Word(const unsigned char *at) { return U(at[0]) | U(at[1]) << 8; }
@@ -160,40 +248,48 @@ bool Check(const std::vector<unsigned char> &file, std::string &error)
     error.clear();
     return true;
 }
-} // namespace
-
-bool Choose(const std::string &path, std::string &error)
+// The font of a file, null with a sentence in `error` when it cannot be used.
+tsf *Load(const std::string &path, std::string &error)
+{
+    std::vector<unsigned char> file;
+    {
+        const std::unique_ptr<FILE, int (*)(FILE *)> in(fopen(path.c_str(), "rb"), fclose);
+        long size = -1;
+        if (in && !fseek(in.get(), 0, SEEK_END)) size = ftell(in.get());
+        if (size < 0 || fseek(in.get(), 0, SEEK_SET)) { error = "The SoundFont file could not be read."; return nullptr; }
+        if (size > Largest) { error = "The SoundFont file is larger than 1 GB."; return nullptr; }
+        file.resize(size_t(size));
+        if (size && fread(file.data(), 1, file.size(), in.get()) != file.size()) { error = "The SoundFont file could not be read."; return nullptr; }
+    }
+    if (!Check(file, error)) return nullptr;
+    tsf *next = tsf_load_memory(file.data(), int(file.size()));
+    if (!next || !tsf_get_presetcount(next))
+    {
+        tsf_close(next);
+        error = "The SoundFont file is damaged or incomplete.";
+        return nullptr;
+    }
+    tsf_set_output(next, TSF_STEREO_INTERLEAVED, int(Sound::OutputRate), 0.0f);
+    return next;
+}
+bool Put(tsf *&place, const std::string &path, std::string &error)
 {
     error.clear();
-    tsf *next = nullptr;
-    if (!path.empty())
-    {
-        std::vector<unsigned char> file;
-        {
-            const std::unique_ptr<FILE, int (*)(FILE *)> in(fopen(path.c_str(), "rb"), fclose);
-            long size = -1;
-            if (in && !fseek(in.get(), 0, SEEK_END)) size = ftell(in.get());
-            if (size < 0 || fseek(in.get(), 0, SEEK_SET)) { error = "The SoundFont file could not be read."; return false; }
-            if (size > Largest) { error = "The SoundFont file is larger than 1 GB."; return false; }
-            file.resize(size_t(size));
-            if (size && fread(file.data(), 1, file.size(), in.get()) != file.size()) { error = "The SoundFont file could not be read."; return false; }
-        }
-        if (!Check(file, error)) return false;
-        next = tsf_load_memory(file.data(), int(file.size()));
-        if (!next || !tsf_get_presetcount(next))
-        {
-            tsf_close(next);
-            error = "The SoundFont file is damaged or incomplete.";
-            return false;
-        }
-        tsf_set_output(next, TSF_STEREO_INTERLEAVED, int(Sound::OutputRate), 0.0f);
-    }
+    tsf *next = path.empty() ? nullptr : Load(path, error);
+    if (!next && !path.empty()) return false;
+    bool sounds;
     {
         std::lock_guard<std::mutex> hold(font_lock);
-        std::swap(font, next);
+        std::swap(place, next);
         tsf_close(next);
+        sounds = font != nullptr;
     }
-    Sound::SetInstruments(path.empty() ? nullptr : Create);
+    // Without a main font there is nothing an extra one changes.
+    if (&place == &font || sounds) Sound::SetInstruments(sounds ? Create : nullptr);
     return true;
 }
+} // namespace
+
+bool Choose(const std::string &path, std::string &error) { return Put(font, path, error); }
+bool ChooseExtra(const std::string &path, std::string &error) { return Put(extra_font, path, error); }
 } // namespace HostSoundFont

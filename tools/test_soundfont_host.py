@@ -10,7 +10,8 @@ repeated note (A, 440 Hz, program 40), which sounds an octave higher with the So
 1. settings.ini names a SoundFont that does not exist: the built-in tone, and
    the setting stays.
 2. The menu chooses a SoundFont while the note plays; the next notes are the
-   sampled ones. A file that is none is refused and changes nothing.
+   sampled ones. A file that is none is refused and changes nothing. User Bank
+   1 has no choice before that, and takes a file of its own after it.
 3. The restart of the machine keeps the choice; the built-in tones come back
    from the menu and leave no setting behind.
 
@@ -36,7 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import neo98  # noqa: E402
 from native_app import ROOT, build_host  # noqa: E402
-from soundfont_fixture import soundfont  # noqa: E402
+from soundfont_fixture import EXTRA, soundfont  # noqa: E402
 from test_mac_app_host import clone_machine, run_host  # noqa: E402
 
 
@@ -103,8 +104,9 @@ def main():
     ini = machine / 'C/WINDOWS/WIN.INI'
     text = re.sub(rb'(?im)^(run|load)=.*\r?\n', b'', ini.read_bytes())
     ini.write_bytes(re.sub(rb'(?i)\[windows\]\r?\n', lambda m: m[0] + b'run=c:\\note.exe\r\n', text, count=1))
-    font, broken, gone = out / 'Test font.sf2', out / 'broken.sf2', out / 'gone.sf2'
+    font, extra, broken, gone = (out / name for name in ('Test font.sf2', 'Extra.sf2', 'broken.sf2', 'gone.sf2'))
     font.write_bytes(soundfont())
+    extra.write_bytes(soundfont(sounds=EXTRA))
     broken.write_bytes(b'not a SoundFont')
     (out / 'settings').mkdir()
     (out / 'tmp').mkdir()
@@ -124,23 +126,28 @@ def main():
         print(f'{name}: exit {code}, pitches {heard}')
         return log, heard
 
-    def setting():
-        found = re.search(r'^audio\.soundfont = (.*)$', settings.read_text(), re.M)
+    def setting(name='soundfont'):
+        found = re.search(rf'^audio\.{re.escape(name)} = (.*)$', settings.read_text(), re.M)
         return found and found[1]
 
     log, heard = run('choose', ['0:wait=Shell_TrayWnd', '1:menu=describe', f'14:menu=soundfont={font}', f'17:menu=soundfont={broken}',
-                                '18:menu=describe', '20:menu=quit'])
+                                f'17.5:menu=extra-soundfont={extra}', '18:menu=describe', '20:menu=quit'])
     checks += [('a missing SoundFont is reported', f'NEO98 HOST soundfont {gone}: The SoundFont file could not be read.' in log),
                ('the menu then shows the built-in tones', 'Built-in tones [soundfont-none] (enabled)' in log),
                ('the chosen SoundFont is loaded', f'NEO98 HOST soundfont {font}: loaded' in log),
                ('the menu shows its name', 'SoundFont: Test font.sf2' in log),
                ('a file that is none is refused', f'NEO98 HOST soundfont {broken}: This is not a SoundFont file.' in log),
                ('the music changes its instrument while it plays', heard == [440, 880]),
-               ('settings.ini names the SoundFont', setting() == str(font))]
+               ('settings.ini names the SoundFont', setting() == str(font)),
+               ('User Bank 1 has no choice with the built-in tones', 'User Bank 1 … [extra-soundfont] (disabled)' in log),
+               ('User Bank 1 takes its SoundFont', f'NEO98 HOST extra soundfont {extra}: loaded' in log and 'User Bank 1: Extra.sf2' in log),
+               ('settings.ini names that one too', setting('soundfont.extra') == str(extra))]
     log, heard = run('keep', ['0:wait=Shell_TrayWnd', '15:menu=soundfont-none', '19:menu=quit'])
     checks += [('the next start loads it', f'NEO98 HOST soundfont {font}: loaded' in log),
                ('back to the built-in tones while it plays', heard == [880, 440]),
-               ('settings.ini names none any more', setting() is None)]
+               ('settings.ini names none any more', setting() is None),
+               ('the SoundFont of User Bank 1 comes back too, and stays', f'NEO98 HOST extra soundfont {extra}: loaded' in log
+                and setting('soundfont.extra') == str(extra))]
     for name, okay in checks:
         print(f"{'ok  ' if okay else 'FAIL'} {name}")
     failed = sum(not okay for _, okay in checks)
