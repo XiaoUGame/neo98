@@ -55,7 +55,9 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself, and you can watch along in the window. Windows restarts a few times on the way. The whole thing takes about 20 minutes.
+**4. Let Windows Setup run.** Setup now runs by itself: Windows' own Setup engine installs Windows inside Neo98, without a virtual machine and without restarts. The window shows how far it is in percent. It takes about four minutes on a Mac with an M1.
+
+The CD that came with a PC (OEM) installs this way. With a CD from a shop, or when something goes wrong on the way, Neo98 runs the whole Windows Setup in a virtual machine instead. You can watch along in the window, Windows restarts a few times, and it takes about 20 minutes. Start Neo98 with `--setup-qemu` to choose this setup yourself.
 
 <p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
 
@@ -75,7 +77,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup works the same way as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The installation takes about two minutes. `--setup-qemu` opens the setup in a virtual machine (QEMU) instead, as on the Mac. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
@@ -86,6 +88,8 @@ Setup works the same way as on the Mac: choose your CD image, type in your produ
 **Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder.
+
+**Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, choose **Machine → MIDI instruments → Included SoundFont**. It works at once, also for music that is playing. **Choose SoundFont…** takes a file of your own (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64). [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details. A DOS game can also have a SoundFont of its own, or a Roland MT-32 or SC-55 if you have their ROM files: [docs/DOS-MIDI.md](docs/DOS-MIDI.md) shows how.
 
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 
@@ -137,7 +141,7 @@ Some limits you should know about:
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
+brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract nasm
 git clone https://github.com/horvath456/neo98.git
 cd neo98
 python3 neo98.py app
@@ -152,7 +156,7 @@ On Ubuntu 24.04:
 ```sh
 sudo apt install git make clang-18 llvm-18 lld-18 libsdl2-dev libgtk-3-dev \
     cmake python3-venv pkg-config zlib1g-dev xwayland \
-    qemu-system-x86 mtools cabextract tesseract-ocr \
+    qemu-system-x86 mtools cabextract tesseract-ocr nasm \
     libvulkan-dev libshaderc-dev glslang-tools mesa-vulkan-drivers
 git clone https://github.com/horvath456/neo98.git
 cd neo98
