@@ -581,7 +581,7 @@ def handle_setup_dialog(monitor, screen, handled):
     visible = screen_text(monitor, screen)
     if re.search(LANGUAGES[language]["key_rejected"], " ".join(visible.split())):
         raise KeyRejected("Windows Setup did not accept the product key. "
-                          "Check it and click Install again.")
+                          "Check it and try again.")
     dialogs = LANGUAGES[language]["dialogs"]
     for title, keys, label in dialogs:
         if title not in visible:
