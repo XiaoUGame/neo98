@@ -1009,14 +1009,21 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
     if not qemu:
         # Windows' own Setup engine inside Neo98: no machine to boot, about a minute.
         import direct_setup
-        if direct_setup.cli():
+        reason = direct_setup.unsuited(iso)
+        if not reason:
             use_toolkit()
-            if not direct_setup.install(iso, folder, work_root, read_product_key(product_key), pinned):
-                raise KeyRejected("Windows did not accept the product key. Check it and try again.")
-            finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
-            print(f"Windows 98 ready: drive C: is {folder}", flush=True)
-            return 0
-        print("setup: this build has no neo98-cli; installing in a QEMU machine", flush=True)
+            product_key = read_product_key(product_key)
+            try:
+                accepted = direct_setup.install(iso, folder, work_root, product_key, pinned)
+            except RuntimeError as error:   # what it made is gone; the setup in QEMU begins with nothing of it
+                reason = str(error)
+            else:
+                if not accepted:
+                    raise KeyRejected("Windows did not accept the product key. Check it and try again.")
+                finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
+                print(f"Windows 98 ready: drive C: is {folder}", flush=True)
+                return 0
+        print(f"setup: {reason}; installing in a QEMU machine", flush=True)
     require_commands()
     bootstrap = False
     try:

@@ -13,7 +13,8 @@ run with the same image begins at the key.
 Needs cabextract and nasm (the setup toolkit of a release has both, tools/setup_toolkit.py).
 neo98-cli is built on Linux x64 and on macOS (neo98.py, cli_command); tools/mac_app.py puts it into Contents/MacOS,
 where cli() looks.
-shortcut: only Linux x64 has installed this way so far; on a Mac the runner is built and nothing more is known.
+Tried with the English, German and Spanish OEM CDs. What it does not get through is installed in a QEMU machine after it
+(tools/setup_win98.py), as is every CD unsuited() names.
 """
 import os, shutil, struct, subprocess, sys, time
 from pathlib import Path
@@ -37,6 +38,15 @@ def cli():
                  TOOLS.parent / 'build/native-app/neo98-cli'):
         if path and Path(path).is_file():
             return Path(path)
+    return None
+
+
+def unsuited(iso):
+    """Why this image is installed in a QEMU machine, or None.
+    shortcut: PIDGEN is asked for the key of an OEM CD and the registry says so (tools/direct_setup/tools/productkey.py,
+    setupvalues.py ProductType, SETUPC.INF [Setup.OEMSKU]); a CD from a shop takes other keys, and none has been tried."""
+    if not cli(): return 'this build has no neo98-cli'
+    if win98_iso.product_type(iso) != '9': return 'this is not the CD of a PC (OEM)'
     return None
 
 
@@ -118,11 +128,12 @@ def install(iso, folder, work_root, key, record):
         if not steps.install(work, key):
             return False
         if not (folder / 'WINDOWS').is_dir(): raise steps.Failed('drive C: was not made')
-    except steps.Failed as error:
+    except (Exception, SystemExit) as error:   # SystemExit: a step's sys.exit (direct.py, inside)
         log = Path(work_root) / 'direct-setup-failed.log'
         if (work / 'install.log').is_file(): shutil.copyfile(work / 'install.log', log)
         discard()
-        raise RuntimeError(f'Windows 98 could not be installed: {error}. The log is {log}') from None
+        reason = str(error) if isinstance(error, (steps.Failed, SystemExit)) else f'{type(error).__name__}: {error}'
+        raise RuntimeError(f"Windows' Setup engine did not get through ({reason.replace(key, '...')}); its log is {log}") from None
     except BaseException:   # cancelled: a Windows program that runs ends with the exception (subprocess.run)
         discard()
         raise

@@ -4,6 +4,7 @@
 import contextlib
 import io
 import os
+import shutil
 import struct
 import subprocess
 import sys
@@ -14,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import direct_setup
+import win98_iso
 import linux_setup
 import setup_win98
 
@@ -22,11 +24,12 @@ KEY = '-'.join(letter * 5 for letter in 'ABCDE')   # the form of a product key, 
 
 
 class DirectSetupTest(unittest.TestCase):
-    def setup(self, temporary, installed=True, cli='/neo98-cli', **options):
+    def setup(self, temporary, installed=True, cli='/neo98-cli', product='9', **options):
         """setup_win98.setup on an image file, with the installation itself and QEMU's tools replaced."""
         iso = Path(temporary) / 'cd.iso'; iso.write_bytes(b'')
         with patch.object(setup_win98, 'check_iso', return_value=RECORD), patch.object(direct_setup, 'cli', return_value=cli), \
-             patch.object(direct_setup, 'install', return_value=installed) as direct, patch.object(setup_win98, 'finish_folder') as finish, \
+             patch.object(win98_iso, 'product_type', return_value=product), \
+             patch.object(direct_setup, 'install', **({'side_effect': installed} if isinstance(installed, Exception) else {'return_value': installed})) as direct, patch.object(setup_win98, 'finish_folder') as finish, \
              patch.object(setup_win98, 'require_commands', side_effect=RuntimeError('QEMU setup')) as qemu, \
              contextlib.redirect_stdout(io.StringIO()):
             try:
@@ -48,6 +51,33 @@ class DirectSetupTest(unittest.TestCase):
                 result, direct, _, qemu = self.setup(temporary, **options)
                 self.assertEqual(str(result), 'QEMU setup')
                 direct.assert_not_called(); qemu.assert_called_once()
+
+    def test_qemu_for_the_cd_of_a_shop(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result, direct, _, qemu = self.setup(temporary, product='1')
+            self.assertEqual(str(result), 'QEMU setup'); direct.assert_not_called(); qemu.assert_called_once()
+
+    def test_qemu_after_a_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result, direct, finish, qemu = self.setup(temporary, installed=RuntimeError('stopped'))
+            self.assertEqual(str(result), 'QEMU setup')
+            direct.assert_called_once(); finish.assert_not_called(); qemu.assert_called_once()
+
+    def test_time_zone_job_in_the_language_of_the_cd(self):
+        sys.path.insert(0, str(direct_setup.SCRIPTS))
+        import install
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary); (work / 'flat').mkdir(); shutil.copytree(direct_setup.SCRIPTS / 'tools', work / 'tools')
+            job = 'HKLM, %K%\\Setup,"%Zone%",,"RUNDLL32.EXE SHELL32.DLL,Control_RunDLL TIMEDATE.CPL,,/f"\n'
+            other = 'HKLM, %K%\\Setup,"%Menu%",,"grpconv.exe -t"\nHKLM, %K%,"%Later%",,"RUNDLL32.EXE SHELL32.DLL,Control_RunDLL TIMEDATE.CPL,,/s"\n'
+            strings = '[Strings]\nK="Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce"\nZone="Zona horaria"\nMenu="Men\u00fa"\nLater="Despu\u00e9s"\n'
+            for name, text in (('setupc.inf', '[A]\n' + job + other), ('winver.inf', '[B]\n' + job)):
+                (work / 'flat' / name).write_text(text + strings, encoding='latin-1')
+            class Steps: pass
+            steps = Steps(); steps.work = work
+            self.assertEqual(install.Steps.time_zone_jobs(steps), ['Zona horaria'])
+            for name in ('setupc.inf', 'winver.inf'): (work / 'flat' / name).write_text('[A]\n' + other + strings, encoding='latin-1')
+            with self.assertRaises(install.Failed): install.Steps.time_zone_jobs(steps)
 
     def test_refused_key_is_exit_code_3_and_keeps_the_tree_before_the_key(self):
         with tempfile.TemporaryDirectory() as temporary:

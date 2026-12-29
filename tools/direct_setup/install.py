@@ -30,7 +30,9 @@ class Steps:
 
     def run(self, seconds, exe, command, **extra):
         """One Windows program on the tree, without a window. Nobody watches: the time in which no program can run
-        is skipped (tools/neo98_cli.cpp NEO98_CLI_IDLE_SKIP_MS)."""
+        is skipped (tools/neo98_cli.cpp NEO98_CLI_IDLE_SKIP_MS). `seconds` is ample on a PC of 2020; twice that, and a
+        minute at least, is the limit."""
+        seconds = max(60, 2 * seconds)
         env = dict(os.environ, NEO98_SETTINGS_DIR=str(self.tree / 'cfg'), NEO98_LOG_TO_FILE='0', SDL_AUDIODRIVER='dummy',
                    SDL_VIDEODRIVER='dummy', NEO98_CLI_IDLE_SKIP_MS=os.environ.get('NEO98_CLI_IDLE_SKIP_MS', '10'), **extra)
         try:
@@ -42,7 +44,11 @@ class Steps:
             # The runner ends a program at its time limit by itself: past that it hangs, and nothing after it can be trusted.
             self.note(f'--- {command}\n' + (late.stdout or b'').decode('latin-1') + '\nneo98-cli did not end in time')
             raise Failed(f'{command.split()[0]} did not end')
-        self.note(f'--- {command}\n{text}'); return text
+        self.note(f'--- {command}\n{text}')
+        # 124: ended at its time limit, in most cases before a window that waits for a person. What it had still to do is
+        # missing then, so the installation is not one.
+        if done.returncode == 124: raise Failed(f'{command.split()[0]} did not end within {seconds} s')
+        return text
 
     def regedit(self, text):
         """A .REG text through Windows' own REGEDIT.EXE."""
@@ -116,6 +122,19 @@ class Steps:
             raise Failed("Windows' Setup engine stopped at " + (' '.join(plan.sections[last + 1]) if last + 1 < len(plan.sections) else 'its end'))
         self.section('NEO98V.INF', 'L')   # the long names Setup leaves in VarLDID at its end
 
+    def time_zone_jobs(self):
+        """The names of the first-boot jobs that open Date/Time Properties: "Time zone", or what the CD's language calls it."""
+        sys.path.insert(0, str(self.work / 'tools')); from inf import Inf
+        names = set()
+        for name in ('setupc.inf', 'winver.inf'):
+            inf = Inf(self.work / 'flat' / name)
+            for lines in list(inf.sections):
+                for key, f in inf.items(lines):
+                    if key is None and len(f) > 4 and inf.expand(f[1]).lower().endswith('\\runonce\\setup') and 'timedate.cpl' in f[4].lower():
+                        names.add(inf.expand(f[2]))
+        if not names: raise Failed('the job of the time zone was not found')
+        return sorted(names)
+
     def first_boot(self):
         """Windows' first boot jobs, without waiting for a person."""
         drive = self.drive; run = self.run
@@ -126,7 +145,7 @@ class Steps:
         # RUNONCE.EXE ends with the wallpaper restore Setup asks for (Setup "WallPaperRestore") and takes "HWSetup" away. Neo98's
         # setup hands over a drive on which that end is still to come and does it itself (tools/win98_first_boot.py,
         # FIRST-START.md), so the request is kept from RUNONCE here and put back, with HWSetup, after it.
-        self.regedit(f'[{KEY}\\RunOnce\\Setup]\n"Time zone"=-\n\n[{KEY}\\MS-DOSOptions\\CD-ROM]\n"Flags"=hex:00,00,00,00\n\n[{KEY}\\Setup]\n"WallPaperRestore"=-\n')
+        self.regedit(f'[{KEY}\\RunOnce\\Setup]\n' + ''.join(f'"{name}"=-\n' for name in self.time_zone_jobs()) + f'\n[{KEY}\\MS-DOSOptions\\CD-ROM]\n"Flags"=hex:00,00,00,00\n\n[{KEY}\\Setup]\n"WallPaperRestore"=-\n')
         # RUNONCE.EXE -m, as MSGSRV32 starts it while HWSetup is set, runs RunOnce\Setup, RunOnce and RunOnceEx.
         jobs = run(300, 'C:\\WINDOWS\\SYSTEM\\RUNONCE.EXE', 'RUNONCE.EXE -m', NEO98_VOLUME_KB=DISK_KB)
         if 'CreateProcess application' not in jobs: raise Failed('the jobs of the first start did not run')
@@ -239,7 +258,7 @@ def install(work, key, say=lambda text: print('setup: ' + text, flush=True)):
         # installer is the one that finds it missing, copies it and notes it in Control\\InstalledFiles; here the section
         # run before has it already.
         steps.spelled(drive / 'WINDOWS', 'SERVICES').unlink(missing_ok=True)
-        steps.need(steps.tool('devices.py', 'm', 120), 'a device could not be installed')
+        steps.need(steps.tool('devices.py', 'm', 400), 'a device could not be installed')
         steps.need(steps.tool('upper83.py', 'm'), 'the names of the files could not be set')   # again: the installers are 16-bit code as well
         say("running the jobs of Windows' first start")
         steps.first_boot()
