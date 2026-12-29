@@ -6,7 +6,7 @@ with flat/ = the unpacked WIN98 folder of the CD), NEO98_DIRECT_CLI (neo98-cli),
 (Neo98's tools/) and NEO98_DIRECT_TARGET (the folder that becomes drive C:). Every Windows program runs in neo98-cli
 on the tree work/m; what they print is in work/install.log.
 """
-import os, re, shutil, subprocess, sys
+import os, re, shutil, signal, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,12 +55,18 @@ class Steps:
         (self.drive / 'NEOCUT.REG').write_bytes(('REGEDIT4\r\n\r\n' + text.replace('\n', '\r\n')).encode('latin-1'))
         self.run(30, 'C:\\WINDOWS\\REGEDIT.EXE', 'REGEDIT.EXE /S C:\\NEOCUT.REG'); (self.drive / 'NEOCUT.REG').unlink()
 
-    def tool(self, name, *arguments, **options):
+    def tool(self, name, *arguments, input=None):
         """One of tools/*.py of this folder, in the work folder; a failure ends the installation."""
-        done = subprocess.run([sys.executable, str(self.work / 'tools' / name), *map(str, arguments)], cwd=self.work,
-                              capture_output=True, text=True, errors='replace', env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), **options)
-        self.note(f'--- {name}\n{done.stdout}{done.stderr}')
-        return done
+        child = subprocess.Popen([sys.executable, str(self.work / 'tools' / name), *map(str, arguments)], cwd=self.work,
+                                 stdin=subprocess.PIPE if input else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                 text=True, errors='replace', env=dict(os.environ, PYTHONDONTWRITEBYTECODE='1'), start_new_session=True)
+        try:
+            out, errors = child.communicate(input)
+        except BaseException:   # cancelled: the Windows program the tool runs ends with it, not at its time limit
+            os.killpg(child.pid, signal.SIGTERM); child.wait()
+            raise
+        self.note(f'--- {name}\n{out}{errors}')
+        return subprocess.CompletedProcess(name, child.returncode, out, errors)
 
     def need(self, done, what):
         if done.returncode: raise Failed(what)
