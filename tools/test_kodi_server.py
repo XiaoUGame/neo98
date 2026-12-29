@@ -332,9 +332,15 @@ class Kodi:
             with self.lock:
                 self.playing, self.speed, self.position, self.since, self.fullscreen = (file, title, total), 1, 0.0, time.monotonic(), True
             item = {'title': title, 'type': 'episode'}
+            started = self.playing
+
+            def announce(method):
+                # A video stopped before its first picture is not announced as playing after its stop.
+                if self.playing is started:
+                    self.broadcast(method, {'item': item, 'player': {'playerid': 1, 'speed': 1}})
             # OnAVStart: the first picture, start_delay seconds after the start.
-            threading.Timer(0.1, lambda: self.broadcast('Player.OnPlay', {'item': item, 'player': {'playerid': 1, 'speed': 1}})).start()
-            threading.Timer(max(self.start_delay, 0.1), lambda: self.broadcast('Player.OnAVStart', {'item': item, 'player': {'playerid': 1, 'speed': 1}})).start()
+            threading.Timer(0.1, announce, ['Player.OnPlay']).start()
+            threading.Timer(max(self.start_delay, 0.1), announce, ['Player.OnAVStart']).start()
             return 'OK'
         if method == 'Player.GetActivePlayers':
             return [{'playerid': 1, 'playertype': 'internal', 'type': 'video'}] if self.playing else []
