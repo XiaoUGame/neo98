@@ -132,7 +132,7 @@ Some limits you should know about:
 
 ## Building from source
 
-### macOS
+### macOS (ARM64)
 
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
@@ -144,6 +144,50 @@ python3 neo98.py app
 ```
 
 This builds `build/Neo98.app`. The first build fetches and compiles a few dependencies, so give it some time.
+
+
+### macOS Intel (x86_64)
+
+- Needs version 0.2.39 with macOS Intel (x86_64) changes
+- Note: Homebrew will be dropped by 2027 for Intel (x86_64). Need to switch to macports ( https://www.macports.org ). Packages names should be the same or similar.
+- Note: There is no support for "save state". See details below for more informations.
+
+```sh
+brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
+git clone https://github.com/horvath456/neo98.git
+## Anaconda's linker cannot read the current SDK.
+export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v anaconda | paste -sd: -)
+export NEO98_WITH_FEX=0 NEO98_CPU=unicorn
+## Homebrew on Apple Silicon: /opt/homebrew/opt/llvm/bin/llvm-dwarfdump
+## Homebrew on macOS Intel:   /usr/local/opt/llvm/bin/llvm-dwarfdump
+export NEO98_DWARFDUMP=/usr/local/opt/llvm/bin/llvm-dwarfdump
+python3 ./neo98.py app
+```
+
+#### Restore a saved state
+
+To restore a saved state, NEO98 has to rebuild the program's half-finished internal calls, so each one must be reviewed. src/state_rules/frames.calls records how many places in each of those functions were checked. Your Intel build has a different number in five functions:
+
+```
+Function (X86::Application::…)	Listed	Your build
+Api	13	12
+ButtonProcedure	5	6
+CbtDestroyEnvironment::Send	3	2
+DeliverApcs	1	2
+ResumeInner	2	0
+```
+Compilers arrange code differently for Intel and ARM, which probably explains it. You could change the numbers to match, but that only silences the check. A state might then save without complaint and crash or misbehave when loaded, and ResumeInner, which appears to be part of resuming, going from 2 to 0 deserves a proper look. More errors could also appear after these.
+
+Running Windows and saving files inside it work separately from this. Shut Windows down normally, as you would on a real PC.
+
+If you want state saving on Intel, it's best raised with the developers. You could open an issue like this:
+
+```
+Intel Mac: state frame check fails. Building 0.2.39 (77b10ab) on x86_64 macOS with local build fixes, state_frames.py reports changed site counts for Api (12, listed 13), ButtonProcedure (6/5), CbtDestroyEnvironment::Send (2/3), DeliverApcs (2/1) and ResumeInner (0/2). Are saved states meant to work on Intel Macs?
+```
+
+
+
 
 ### Linux
 
