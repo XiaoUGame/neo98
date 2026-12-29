@@ -3,6 +3,7 @@
 #define private public
 #include "../src/x86_app.h"
 #undef private
+#include "../src/render_profile.h"
 #include "../src/usb_keys.h"
 #include "host_audio.h"
 #include "host_clipboard_linux.h"
@@ -283,7 +284,7 @@ static std::string NormalMachine(int argc, char **argv)
     return LinuxHost::MachineFolder();
 }
 
-int main(int argc, char **argv)
+static int RunHost(int argc, char **argv)
 {
     if (const int code = HostUpdate::Command(argc, argv, HostMachineState::Engines()); code >= 0) return code;
     // The game machines and their states from the command line, as on
@@ -2641,4 +2642,19 @@ int main(int argc, char **argv)
     // program returned or where it stopped (a fault box ends a program with
     // the code of the fault). The exit line above says which.
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const int code = RunHost(argc, argv);
+    // As on macOS: GTK, Pango and GLib keep threads of their own to the end,
+    // and a DOS machine may keep its own. The destructors of the static
+    // objects and of the libraries would take away what those still use.
+    // Everything is written here; leave without them. The helper processes
+    // end with this one (PR_SET_PDEATHSIG, tools/host_native_cpu.cpp).
+    Files::System().Flush();
+    Registry::Flush();
+    if (RenderProfile::Enabled()) RenderProfile::Counters().Report();
+    fflush(nullptr);
+    _exit(code);
 }
