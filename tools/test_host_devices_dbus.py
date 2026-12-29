@@ -129,6 +129,10 @@ def serve(address, directory, ready, report):
 
 
 def main():
+    # The private services are written with the GObject bindings of the system's Python.
+    if subprocess.run(['/usr/bin/python3','-c','from gi.repository import Gio, GLib'],capture_output=True).returncode:
+        from test_support import skip
+        skip('needs the GObject bindings of Python (python3-gi)')
     out=ROOT/'build/native-linux/host-devices';out.mkdir(parents=True,exist_ok=True)
     env=neo98.tool_environment()
     flags=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','gio-2.0','sdl2'],text=True))
