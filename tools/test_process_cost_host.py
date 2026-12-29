@@ -18,7 +18,8 @@ count leaves a page of a file out when it is mapped nowhere).
 The test: 32 of the smallest program with a window are started, ended,
 started again, ended, and started a third time. Checked, in bytes:
 
-  one of the 32 programs costs less than 8 MB (it was 46)
+  one of the 32 programs costs less than 8 MB (it was 46; 10 MB where a page is
+  larger than 4 KiB)
   the file of private pages of such a program holds less than 4 MB (it was 35)
   after the programs ended, the host is back within 16 MB of where it was
   before them, and the second round leaves no more than the first
@@ -68,6 +69,10 @@ import win98_c  # noqa: E402
 BINARY = ROOT / 'build/native-app/neo98-kms'
 WORK = ROOT / 'build/process-cost'
 MB = 1 << 20
+# What a program touches is held in whole pages. With pages of 16 KiB (the
+# kernel of a Raspberry Pi 5) the same program costs 7.4 to 8.2 MB, with 4 KiB
+# 5.0 to 5.9.
+COST = 8 if os.sysconf('SC_PAGE_SIZE') <= 4096 else 10
 PROGRAMS = 32
 SMALL = ['NOTEPAD.EXE', 'CALC.EXE', 'NOTEPAD.EXE C:\\WINDOWS\\WIN.INI', 'CALC.EXE', 'PBRUSH.EXE', 'NOTEPAD.EXE',
          'CALC.EXE', 'NOTEPAD.EXE C:\\WINDOWS\\SYSTEM.INI', 'CALC.EXE', 'NOTEPAD.EXE']
@@ -277,8 +282,8 @@ def main():
     native = native_app.native_x64()
     third_each = (third - ended_again) / PROGRAMS
     checks = {
-        f'one small program costs {each / MB:.1f} MB of the host, less than 8':
-            0 < each < 8 * MB,
+        f'one small program costs {each / MB:.1f} MB of the host, less than {COST}':
+            0 < each < COST * MB,
         **({} if not native else {f'the file of private pages of such a program holds {largest / MB:.1f} MB, less than 4':
             0 < largest < 4 * MB}),
         f'after {PROGRAMS} programs ended the host holds {(ended - alone) / MB:.1f} MB more than before them, less than 16':
@@ -287,7 +292,7 @@ def main():
             ended_again - ended < 4 * MB,
         **({f'the third {PROGRAMS} cost {(third - ended_again) / MB:.1f} MB, the first {(first - alone) / MB:.1f}: '
             f'within 16 of each other': abs((third - ended_again) - (first - alone)) < 16 * MB} if native else
-           {f'one of the third {PROGRAMS} costs {third_each / MB:.1f} MB, less than 8': 0 < third_each < 8 * MB}),
+           {f'one of the third {PROGRAMS} costs {third_each / MB:.1f} MB, less than {COST}': 0 < third_each < COST * MB}),
         **({} if not native else {f'a program that calls into 32 pages of data has {jump} runs of pages at its end, one that only writes them '
         f'{plain} (exit {jump_code} and {plain_code})': plain > 0 and jump_code == 0 and plain_code == 0 and jump <= plain + 1}),
         f'no file of private pages is left of an ended program: {len(m[3]["files"].get("neo98-direct", []))} files '
