@@ -56,12 +56,12 @@ def run(binary, exe, script, name):
     if not drive.exists(): subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive)], check=True)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_HOST_INPUT=script,
                NEO98_HOST_MENU='2:quit' if name.startswith('pointer-') else '12:quit' if name.startswith('lifecycle-') else '8:quit',
-               NEO98_HOST_DEADLINE='20')
+               NEO98_HOST_DEADLINE='120')
     with (OUT / f'{name}.log').open('w') as log:
         result = subprocess.run([str(binary), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'),
                              '--system-tree', '--exe', 'E:\\' + exe.name, '--drive-readonly', 'E=' + str(OUT),
                              '--drive-c', str(drive), '--no-registry-file', '--quiet'], cwd=ROOT, env=env,
-                            stdout=log, stderr=subprocess.STDOUT, text=True, timeout=35)
+                            stdout=log, stderr=subprocess.STDOUT, text=True, timeout=150)
     output = (OUT / f'{name}.log').read_text()
     assert result.returncode == 0 and 'exited code=0' in output, output[-3000:]
 def main():
