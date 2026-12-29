@@ -316,6 +316,10 @@ class Application final : private Pe32::AddressSpace
     // in full screen): the guest may choose it, and the registry stores it
     // like any other. Ignored while SetHostDisplay holds a size.
     static void OfferHostScreen(int width, int height);
+    // The same when the screen changes its size while Windows runs (View >
+    // Keep full screen below the notch): a desktop that has one of the sizes
+    // offered for the old screen gets the same one of the new screen.
+    static void ResizeHostScreen(int old_width, int old_height, int width, int height);
     static bool HostDisplayPending();
     // A window of the guest the user picked on the Mac (Mission Control, the
     // window menu): it comes to the foreground on the same kind of thread.
