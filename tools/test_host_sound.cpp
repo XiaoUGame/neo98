@@ -33,6 +33,8 @@ Heard Listen(unsigned ms = 350)
 {
     const long from = TapBytes() + 2 * 1024 * 4;
     Wait(ms);
+    // A disk that is busy with something else holds the device's copy up.
+    for (unsigned i = 0; i < 500 && TapBytes() < from + 4500 * 4; ++i) Wait(20);
     const long to = TapBytes();
     Heard heard;
     if (to <= from) return heard;
