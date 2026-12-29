@@ -123,8 +123,8 @@ for ARM64 with LLVM 18 and 19 (`arm64=` in `src/state_rules/frames.linux.calls`)
 Neo98 is built with a signed `char` there (`-fsigned-char`), as on the other
 platforms: a state tells text from bytes by it.
 
-Tested on ARM64 Linux with pages of 4 KiB. With the 16 KiB pages of a Raspberry
-Pi 5 it was not tried: keep a copy of drive C: and of saves you care about.
+Tested with pages of 4 KiB, and on a Raspberry Pi 5 with its 16 KiB ones. Keep a
+copy of drive C: and of saves you care about all the same.
 
 ## Memory
 
@@ -139,29 +139,39 @@ changes that until the next start.
 Windows programs built for ARM64, which the Mac version runs, do not run here;
 Neo98 on Linux runs x86 programs only.
 
+## Wayland
+
+Neo98 opens an X11 window, on a Wayland desktop through Xwayland. Its own Wayland
+window (`SDL_VIDEODRIVER=wayland`) needs an SDL with Wayland. RetroPie puts an SDL
+without it in place of Debian's: there it ends with "wayland not available".
+
 ## What is tested
 
-On Debian 13 for ARM64 in a virtual machine, with pages of 4 KiB and Windows 98
-SE installed, the host tests pass: Windows and DOS programs, sound, printing,
-saved states, the X11, Wayland and console hosts, and Direct3D with Mesa's
-software driver. The tests of what only macOS or an x64 processor has skip
-themselves, and so do those that need games or discs that are not there.
+On a Raspberry Pi 5 (8 GB, Debian 12, kernel 6.12 with pages of 16 KiB, Mesa
+24.2) and on Debian 13 for ARM64 in a virtual machine with pages of 4 KiB, both
+with Windows 98 SE installed: Windows and DOS programs, sound, printing, saved
+states, Direct3D, the 3dfx card of DOS programs, and the X11, Wayland and console
+hosts. OpenGL and Glide have no test of their own. The graphics ran on the GPU of the Raspberry Pi and on Mesa's software driver in the
+virtual machine. The console host ran on a television.
+
+The tests of what only macOS or an x64 processor has skip themselves, and so do
+those that need games, discs or tools that are not there. A few hold only under
+conditions of their own:
+
+- `tools/test_media_center_host.py` wants 57 pictures a second and so a screen of
+  60 Hz. A television at 3840x2160 and 30 Hz shows 30.
+- `tools/test_linux_wayland.py` and its companions need an SDL with Wayland (above).
+- `tools/test_d3d_demo_guest.py` passes on the GPU of the Raspberry Pi 5 and not with
+  Mesa's software driver in the virtual machine: about 200 pixels of the floor
+  differ between the two Direct3D devices, where it allows 33.
 
 The tests of the engines (`tools/test_cpu_*.py`, `tools/test_fex_*.py`,
 `tools/test_x87_precision.py`) also ran under QEMU's Cortex-A72 with a 4 KiB
 kernel and its Cortex-A76 with a 16 KiB one.
 
-One test does not pass there: `tools/test_d3d_demo_guest.py` finds about 200
-pixels of the floor that differ between the two Direct3D devices, where it
-allows 33. Whether that is the software driver is open.
-
 ## What is not tested
 
-- A real Raspberry Pi: speed, its Vulkan driver, sound and game controllers. That
-  the GPU has what Neo98 needs was read in the source of Mesa 25.0; the renderer
-  itself ran on ARM64 with Mesa's software driver, with the same 24-bit depth
-  buffer (`tools/test_vulkan.py`).
-- Windows with the 16 KiB kernel of a Raspberry Pi 5; only the engines ran with
-  such pages. If something fails there, try the 4 KiB one:
-  `kernel=kernel8.img` in `/boot/firmware/config.txt`.
-- The console host (`neo98-kms`) on a real screen.
+- A real Raspberry Pi 4.
+- The Raspberry Pi OS itself: the Raspberry Pi 5 ran RetroPie on Debian 12.
+- `setup` without QEMU, which is minutes on the other platforms: it is off here,
+  and Windows Setup runs in QEMU.
