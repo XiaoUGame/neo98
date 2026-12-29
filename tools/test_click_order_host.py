@@ -28,11 +28,14 @@ import neo98  # noqa: E402
 import win98_c  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
-IMPORTS = {'KERNEL32': {'ExitProcess': 4, 'GetModuleHandleA': 4, 'Sleep': 4, 'CreateThread': 24, 'GetCommandLineA': 0},
+IMPORTS = {'KERNEL32': {'ExitProcess': 4, 'GetModuleHandleA': 4, 'Sleep': 4, 'CreateThread': 24, 'GetCommandLineA': 0,
+                         'GetTickCount': 0},
            'USER32': {'RegisterClassA': 4, 'DefWindowProcA': 16, 'DispatchMessageA': 4, 'CreateWindowExA': 48,
-                      'PeekMessageA': 20, 'GetMessageA': 16, 'SetForegroundWindow': 4, 'SetWindowTextA': 8, 'SetCapture': 4}}
+                      'PeekMessageA': 20, 'GetMessageA': 16, 'SetForegroundWindow': 4, 'SetWindowTextA': 8, 'SetCapture': 4,
+                      'SetCursorPos': 8, 'mouse_event': 20, 'keybd_event': 16, 'SendMessageA': 16}}
 DRAG = '1:down=100,120;1:move=340,120;1:up=340,120'
-STEPS = {'click': '1:click=100,120', 'drag': DRAG, 'capture': DRAG}
+STEPS = {'click': '1:click=100,120', 'drag': DRAG, 'capture': DRAG,
+         'both': '', 'nested': '', 'wait': ''}  # the program makes the input itself
 
 
 def build_fixture(out):
@@ -62,7 +65,7 @@ def play(host, drive, exe, out, mode):
         shutil.copyfile(win98_c.journal(drive), run / 'c.registry')
     shutil.copyfile(exe, copy / 'ORDER.EXE')
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', NEO98_HOST_DEADLINE='20',
-               NEO98_HOST_INPUT=';'.join(['0:wait=ClickOrder|Click order ready', STEPS[mode]]),
+               NEO98_HOST_INPUT=';'.join(filter(None, ['0:wait=ClickOrder|Click order ready', STEPS[mode]])),
                NEO98_SETTINGS_DIR=str(run / 'settings'), NEO98_LOG_DIR=str(run / 'logs'))
     for key in ('NEO98_HOST_ATTACHED', 'NEO98_HOST_MENU'):
         env.pop(key, None)
@@ -90,7 +93,10 @@ def main():
         logs = dict(zip(STEPS, pool.map(lambda mode: play(args.host, drive, exe, out, mode), STEPS)))
     names = {'click': 'a click: the press is read before the release',
              'drag': 'released over another window: that window reads the release, after the press',
-             'capture': 'released over another window while the first holds the mouse: the first reads the release'}
+             'capture': 'released over another window while the first holds the mouse: the first reads the release',
+             'both': 'both buttons pressed at once: the left press is read before its release',
+             'nested': 'a key read while the press is delivered: the press is read before its release',
+             'wait': 'a key that comes while the press is delivered: the thread that waits for it goes on at once'}
     checks = {names[mode]: 'HOST exited code=0 ' in logs[mode] for mode in STEPS}
     for name, passed in checks.items():
         print('ok  ' if passed else 'FAIL', name)
