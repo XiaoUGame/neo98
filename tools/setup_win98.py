@@ -1007,7 +1007,7 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
         # The installation is done; only the copy into the folder is left.
         return finish()
     if not qemu:
-        # Windows' own Setup engine inside Neo98: no machine to boot, about a minute.
+        # Windows' own Setup engine inside Neo98: no machine to boot, a few minutes.
         import direct_setup
         reason = direct_setup.unsuited(iso)
         if not reason:
