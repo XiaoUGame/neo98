@@ -57,7 +57,7 @@ def raw_image(iso, bad, zero):
 
 
 def main():
-    out = neo98.output_directory('host-cd-bad-sectors')
+    out = neo98.output_directory('host-cd-bad-sectors').resolve()
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     binary = ROOT / 'build/native-app/neo98-host' if '--no-build' in sys.argv else build_host()

@@ -60,7 +60,7 @@ unsigned Application::KernelAsyncApi(ApiName name,const unsigned *a){
         if(const auto *h=a[0]!=0xfffffffe?FindKernelHandle(a[0]):nullptr;h&&h->kind==7){
             const bool store=API_IS(name,"SetThreadContext");
             bool ended=false;Application *child=ChildApplication(h->object,ended);
-            if(!child||ended||!virtual_memory.Access(a[1],204,!store)){last_error=87;return 0;}
+            if(!child||ended||child->Arm64Process()||!virtual_memory.Access(a[1],204,!store)){last_error=87;return 0;}
             const unsigned flags=Read32(a[1]);if(flags&~0x1001fu){last_error=87;return 0;}
             if(const unsigned error=child->ThreadContext(0,a[1],flags,store,this)){last_error=error;return 0;}
             return 1;

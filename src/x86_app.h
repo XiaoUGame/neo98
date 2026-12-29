@@ -594,8 +594,7 @@ private:
     static void GuestInterrupt(Cpu &, unsigned number, void *context);
     // TIB+20h. On Windows 98 this is not the process id of NT: KERNEL32 puts
     // the thread's debug buffer there when it hands a thread to the debugger
-    // of its process (BFF88DF4), and zero stays everywhere else (BFF8649A).
-    // SafeDisc reads it. An ARM64 process has the TIB of its own system.
+    // of its process, and zero stays everywhere else. SafeDisc reads it. An ARM64 process has the TIB of its own system.
     unsigned TibDebugContext(unsigned teb) const { return Arm64Process() ? process_id : debugger_process ? teb + 0xf00 : 0; }
     // The interrupt table a program can read and change
     // (src/x86_interrupt_table.inc), and the thread that took itself to ring

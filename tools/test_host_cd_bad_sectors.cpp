@@ -3,6 +3,9 @@
 #undef NDEBUG
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
 // argv: the CUE, the folder of the files, the sector of GOOD.TXT, of BAD.TXT (wrong checksum), of
 // ZERO.TXT (an image made without checksums).
 int main(int argc, char **argv)

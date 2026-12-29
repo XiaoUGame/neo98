@@ -10,7 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import neo98
-OUT = ROOT / 'build/ring0-table'
+OUT = neo98.output_directory('ring0-table').resolve()
 IMPORTS = {
     'KERNEL32': {'ExitProcess': 4, 'GetCommandLineA': 0, 'GetModuleFileNameA': 12, 'CreateProcessA': 40,
                  'GetThreadContext': 8, 'SetThreadContext': 8, 'ReadProcessMemory': 20, 'ResumeThread': 4,
@@ -41,8 +41,8 @@ def main():
     import win98_c
     win98_c.use_pristine()
     drive = OUT / 'drive-c'
-    if not drive.exists():
-        subprocess.run(['cp', *(['-c'] if __import__('sys').platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive)], check=True)
+    shutil.rmtree(drive, ignore_errors=True)
+    subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R', str(win98_c.FOLDER.resolve()), str(drive)], check=True)
     runtime = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy',
                    NEO98_HOST_INPUT='', NEO98_HOST_MENU='20:quit', NEO98_HOST_DEADLINE='30')
     result = subprocess.run([str(binary), '-', str(ROOT / 'build/generated/notepad-fixedsys.fnt'),

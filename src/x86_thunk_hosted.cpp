@@ -13,6 +13,7 @@
 #include "win98_flat_thunk.h"
 #include <stdio.h>
 #include <string.h>
+#include <string>
 namespace X86
 {
 namespace
@@ -48,14 +49,16 @@ bool Application::FlatThunkFile16(const char *leaf, bool system, char (&full)[26
     // The directories of PATH last. SafeDisc puts the CD there while it loads
     // CLCD32.DLL from it, which connects CLCD16.DLL.
     const unsigned variable = system ? 0 : FindProcessEnvironment("PATH");
-    char list[1024];
-    snprintf(list, sizeof list, "%s", variable ? ReadString(variable) : "");
-    for (char *root = strtok(list, ";"); root; root = strtok(nullptr, ";"))
+    const std::string list = variable ? ReadString(variable) : "";
+    for (size_t at = 0, end; at < list.size(); at = end + 1)
     {
-        const unsigned bytes = (unsigned)strlen(root);
-        const bool ends = root[bytes - 1] == '\\' || root[bytes - 1] == ':';
+        end = list.find(';', at);
+        if (end == std::string::npos) end = list.size();
+        std::string root = list.substr(at, end - at);
+        if (root.empty()) continue;
+        if (root.back() != '\\' && root.back() != ':') root += '\\';
         char path[600];
-        snprintf(path, sizeof path, "%.300s%s%s", root, ends ? "" : "\\", leaf);
+        if (snprintf(path, sizeof path, "%s%s", root.c_str(), leaf) >= (int)sizeof path) continue;
         unsigned handle = 0, status = 0;
         if (!files.FullPath(path, full) && !files.Open(full, 1, 1, 3, 0, handle, status))
         {
