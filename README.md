@@ -85,7 +85,7 @@ Setup works the same way as on the Mac: choose your CD image, type in your produ
 
 **Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
 
-**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. On a Mac, choose the volume of a CD in a real drive to hear its music tracks as well.
+**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. On a Mac, the music tracks of a CD in a real drive play as well.
 
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 
