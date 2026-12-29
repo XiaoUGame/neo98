@@ -2699,4 +2699,10 @@ inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Dete
     return S_ISREG(info.st_mode);
 }
 inline bool DosTracks(CdFormat format) { return format == CdFormat::Cue || format == CdFormat::Nrg; }
+// The same for a selected path; a folder is one whatever its name ends with.
+inline bool DosTracks(const std::string &source)
+{
+    struct stat info;
+    return !stat(source.c_str(), &info) && S_ISREG(info.st_mode) && DosTracks(DiscFormat(source));
+}
 } // namespace HostVolume

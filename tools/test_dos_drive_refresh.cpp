@@ -81,6 +81,7 @@ int main(int argc, char **argv)
     assert(HostVolume::DosCdrom(argv[4]));
     assert(HostVolume::DosCdrom(argv[3]));
     assert(HostVolume::DosCdrom(argv[6]));
+    assert(HostVolume::DosTracks(std::string(argv[6])) && !HostVolume::DosTracks(std::string(argv[3])) && !HostVolume::DosTracks(std::string(argv[4])));
     assert(!HostVolume::DosCdrom(argv[4], HostVolume::CdFormat::Iso));
     HostDosVm::Drive drives[26]{};
     drives[0] = {'G', argv[1], false};

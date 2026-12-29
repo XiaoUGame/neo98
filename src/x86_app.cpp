@@ -3582,6 +3582,15 @@ void Application::DirectGate(unsigned address)
         cpu->Stop();
         return;
     }
+    // The call is made once more (GateAccessViolation: its handler brought the
+    // page). Inside the engine an EIP that still names the gate means that
+    // nothing served it, and FEX would run the byte that stands there; Step
+    // enters the gate anew.
+    if (Register(Reg::Eip) == address)
+    {
+        cpu->Stop();
+        return;
+    }
     // Step, up to the Run of the engine. A sleep the call left behind is
     // slept there, outside the engine.
     const bool late = TurnOver(true), used_up = slice_stop || (late && TurnOver(false));
@@ -3753,7 +3762,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         return false;
     // A 16-bit program is a process of its own loader; PLAN.md step 9 and
     // src/ne_loader.cpp.
-    if (Win98Ne::IsImage(exe, length))
+    if (Win98Ne::IsImage(exe, length) && !Win98Ne::IsDosExtended(exe, length))
         return StartWin16(exe, length, font, font_length, name, command);
     // A DOS program is a process of the DOS machine; src/x86_dos_vm.cpp.
     if (DosVm::IsProgram(name, exe, length))
@@ -7835,7 +7844,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(LoadModule) { const unsigned r = LegacyProcessApi(name, a); if (r < 32) ReportMissingModule(); return r; }
     API(CreateProcessA)
     {
-        const unsigned r = ProcessApi(name, a);
+        const unsigned r = ProcessApi(name, a, ProcessInput::FileApi);
         if (!r) ReportMissingModule();
         // NEO98_TEST_HOLD_STARTER=1, for the tests of a race: the thread that
         // started the program is not resumed from a wait until a window of
