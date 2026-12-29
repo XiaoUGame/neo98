@@ -67,15 +67,16 @@ def main():
     for key in ('NEO98_HOST_ATTACHED', 'NEO98_HOST_MENU', 'NEO98_HOST_INPUT'):
         runtime.pop(key, None)
     with (out / 'log.txt').open('wb') as log:
-        subprocess.run([str(binary), '-', 'C:\\WINDOWS\\FONTS\\VGAFIX.FON', '--exe', 'C:\\MCICD.EXE', '--quiet',
-                        '--system-tree', str(drive), '--drive-c', str(drive), '--cdrom', str(out / 'cd.cue'),
-                        '--registry', str(out / 'c.registry'), '--crash-report-dir', str(out / 'reports')],
-                       cwd=out, env=runtime, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=60)
+        code = subprocess.run([str(binary), '-', 'C:\\WINDOWS\\FONTS\\VGAFIX.FON', '--exe', 'C:\\MCICD.EXE', '--quiet',
+                               '--system-tree', str(drive), '--drive-c', str(drive), '--cdrom', str(out / 'cd.cue'),
+                               '--registry', str(out / 'c.registry'), '--crash-report-dir', str(out / 'reports')],
+                              cwd=out, env=runtime, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                              timeout=60).returncode
     written = win98_c.path('C:\\MCICD.TXT', drive)
     got = written.read_text().splitlines() if written else []
     shutil.rmtree(drive, ignore_errors=True)
-    passed = got == EXPECTED
-    print(f'mci cdaudio type host: {"PASS" if passed else "FAIL"} {got}')
+    passed = got == EXPECTED and code == 0
+    print(f'mci cdaudio type host: {"PASS" if passed else "FAIL"} {got}, the host ended with {code}')
     return 0 if passed else 1
 
 
