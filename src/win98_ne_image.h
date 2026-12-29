@@ -335,6 +335,19 @@ class Image
         return table > base && table + 2 <= size ? U16(table) : 0u;
     }
     bool HasResources() const { return Resources() > base && Resources() + 2 <= size; }
+    // The zero-ended text at `at`, before `end`, against `text`, without case.
+    bool TextMatches(unsigned at, unsigned end, const char *text) const
+    {
+        for (; at < end; ++at, ++text)
+        {
+            unsigned a = U8(at), b = (unsigned char)*text;
+            if (a >= 'a' && a <= 'z') a -= 32;
+            if (b >= 'a' && b <= 'z') b -= 32;
+            if (a != b) return false;
+            if (!a) return true;
+        }
+        return false;
+    }
     // Finds one resource. `type` and `name` are integers with bit 15 set, or
     // zero with `type_label` or `label` carrying the counted-string key. The comparison of a
     // string name ignores case, the way KRNL386 compares it.
@@ -385,30 +398,28 @@ class Image
         // type ordinal, name ordinal, ASCIZ type name and ASCIZ resource name.
         // Windows 3.1 no longer emits the table, but its loader retains this
         // compatibility path for 3.0-format modules.
-        if (!label || !*label) return false;
+        // The type can be the name as well: the entries of SimTower's palettes
+        // are "CLUT" with no name behind it, and the game asks for them with
+        // FindResource(module, 1000, "clut").
+        const bool named = label && *label, typed = !type && type_label && *type_label;
+        if (!named && !typed) return false;
         unsigned names = 0, name_bytes = 0;
         if (!find(0x800f, 0x8001, nullptr, names, name_bytes)) return false;
         for (unsigned at = names; at + 7 <= names + name_bytes;)
         {
-            const unsigned length = U16(at);
+            const unsigned length = U16(at), end = at + length;
             if (!length) break;
-            if (length < 8 || at + length > names + name_bytes) return false;
-            unsigned resource_name = at + 6;
-            while (resource_name < at + length && U8(resource_name)) ++resource_name;
-            if (resource_name == at + length) return false;
+            if (length < 8 || end > names + name_bytes) return false;
+            const unsigned type_name = at + 6;
+            unsigned resource_name = type_name;
+            while (resource_name < end && U8(resource_name)) ++resource_name;
+            if (resource_name == end) return false;
             ++resource_name;
-            unsigned i = 0;
-            for (; label[i] && resource_name + i < at + length && U8(resource_name + i); ++i)
-            {
-                unsigned a = U8(resource_name + i), b = (unsigned char)label[i];
-                if (a >= 'a' && a <= 'z') a -= 32;
-                if (b >= 'a' && b <= 'z') b -= 32;
-                if (a != b) break;
-            }
-            if (!label[i] && resource_name + i < at + length && !U8(resource_name + i) &&
-                (U16(at + 2) & 0x7fffu) == (type & 0x7fffu))
-                return find(type, U16(at + 4), nullptr, offset, bytes);
-            at += length;
+            const unsigned kind = U16(at + 2) | 0x8000u, number = U16(at + 4) | 0x8000u;
+            if ((typed ? TextMatches(type_name, end, type_label) : kind == (type | 0x8000u)) &&
+                (named ? TextMatches(resource_name, end, label) : number == (name | 0x8000u)))
+                return find(kind, number, nullptr, offset, bytes);
+            at = end;
         }
         return false;
     }
