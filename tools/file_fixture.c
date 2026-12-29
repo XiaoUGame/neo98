@@ -14,6 +14,7 @@ API U SetFilePointer(U, int, int *, U);
 API U SetEndOfFile(U);
 API U FlushFileBuffers(U);
 API U SetCurrentDirectoryA(const char *);
+API U GetShortPathNameA(const char *, char *, U);
 API U GetCurrentDirectoryA(U, char *);
 API U GetFullPathNameA(const char *, U, char *, char **);
 API U GetFileAttributesA(const char *);
@@ -119,5 +120,12 @@ void run_file_test(void)
     check(CreateDirectoryA("\xe5", 0) && SetCurrentDirectoryA("\xe5"), 548);
     check(!RemoveDirectoryA("..\\\xc5") && GetLastError() == 16, 549);
     check(SetCurrentDirectoryA("..") && RemoveDirectoryA("\xc5"), 550);
+    // The short name can differ in the parent as well as the last component.
+    const char *folder = "C:\\WINDOWS\\TEMP\\FileContract\\Long Folder";
+    check(CreateDirectoryA(folder, 0) && GetShortPathNameA(folder, path, sizeof path), 551);
+    check(SetCurrentDirectoryA(folder) && !RemoveDirectoryA(path) && GetLastError() == 16, 552);
+    check(SetCurrentDirectoryA(path) && !RemoveDirectoryA(folder) && GetLastError() == 16, 553);
+    check(CreateDirectoryA("..\\Long Folder Two", 0) && RemoveDirectoryA("..\\Long Folder Two"), 554);
+    check(SetCurrentDirectoryA("..") && RemoveDirectoryA(path), 555);
     check(SetCurrentDirectoryA("C:\\") && RemoveDirectoryA("C:\\WINDOWS\\TEMP\\FileContract"), 529);
 }
