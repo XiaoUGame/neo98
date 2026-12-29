@@ -7,6 +7,7 @@ from truetype_hint import verify
 import win98_c
 
 def test():
+    win98_c.require()
     font = win98_c.path('C:\\WINDOWS\\FONTS\\MARLETT.TTF')
     assert font, 'MARLETT.TTF is not in the Windows folder'
     _, cells = table(font, sizes=[10])
