@@ -91,7 +91,7 @@ def changes(heard):
 
 
 def main():
-    out = neo98.output_directory('soundfont-host')
+    out = neo98.output_directory('soundfont-host').resolve()
     for name in ('settings', 'logs', 'tmp', 'machine'):
         shutil.rmtree(out / name, ignore_errors=True)
     binary = ROOT / 'build/native-app/neo98-host'
