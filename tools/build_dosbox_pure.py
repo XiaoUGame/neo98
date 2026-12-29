@@ -2282,9 +2282,11 @@ RESUME_COMPAT_EXTRA = {
 # looked at it. Per platform, as the flags are part of the key.
 # - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
 #   takes over the descriptors of an older state (DpmiOldTable).
+# - 0.2.42: the host's look between two frames, DOS_Execute for Borland's DOS
+#   extender and the PSP calls of the DPMI host are code only.
 COMPATIBLE_KEYS = {
-    'e52aa02f2b6d': 'fbe7d185adee', # Linux, 0.2.38
-    'c7445d6a1617': '7730e2d0f87a', # macOS, 0.2.38
+    'e1f62d116392': 'fbe7d185adee', # Linux, 0.2.38
+    '5f8406a875c6': '7730e2d0f87a', # macOS, 0.2.38
 }
 
 
