@@ -782,6 +782,8 @@ void NoteQueueRead(unsigned thread, unsigned long long now);
 // `reads` answers whether a thread can still take the press or key that lies
 // in its queue since the given time (SystemTime).
 bool HardwareInputUnread(unsigned pid, bool (*reads)(void *context, unsigned thread, unsigned since), void *context);
+// How many button and key transitions PostInput has queued so far.
+unsigned TransitionsPosted();
 bool MouseMovePending();
 // A window of the top level appeared, went, moved or changed its size since
 // the last call: the input wants a move at the pointer's place.

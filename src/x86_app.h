@@ -474,6 +474,10 @@ private:
     unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
     int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
     void RoutePacket(unsigned offset);
+    // The press, release or key a thread routes at the moment: the thread, the
+    // time, and User::TransitionsPosted when it began (InputBeingRouted).
+    struct Routing { unsigned thread = 0, since = 0, posted = 0; } routing;
+    bool InputBeingRouted();
     unsigned InputThread();
     unsigned input_thread = 0;
     void MouseFocus(unsigned hwnd, bool focus = true);

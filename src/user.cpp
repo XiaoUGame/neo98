@@ -6797,6 +6797,8 @@ bool MouseMovePending()
            (queue[i].message==0x200||queue[i].message==0xa0))return true;
     return false;
 }
+static unsigned transitions_posted = 0;
+unsigned TransitionsPosted() { return transitions_posted; }
 static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, unsigned lp)
 {
     unsigned index=queued;
@@ -6812,6 +6814,7 @@ static bool PostInput(const InputPacket &p, HWND h, unsigned m, unsigned wp, uns
         }
     if(index==queued){if(!PostMessage(h,m,wp,lp))return false;}
     else {queue[index].wparam=wp;queue[index].lparam=lp;}
+    if(m!=0x200&&m!=0xa0&&m!=0x2a3)++transitions_posted; // no move, no WM_MOUSELEAVE
     queue[index].time=p.milliseconds;
     queue[index].x = p.x;
     queue[index].y = p.y;
@@ -6946,8 +6949,12 @@ static void RouteMouse(const InputPacket &packet, void *context, InputFocus call
             const auto p = Origin(*w);
             const int cx = x - p.x - ClientLeft(*w), cy = y - p.y - ClientTop(*w);
             const unsigned lp = (unsigned short)cx | (unsigned((unsigned short)cy) << 16);
+            // These come before the packet's own press, which is still on its way
+            // to its window (TransitionsPosted).
+            const unsigned posted = transitions_posted;
             PostInput(packet, held, press, wp, lp);
             PostInput(packet, held, press + 1, wp, lp);
+            transitions_posted = posted;
         }
     // The routed window and its hit code; the capture takes every event of
     // its queue as a client message (CaptureFor).
