@@ -1991,25 +1991,20 @@ Application *Application::Win32StandInProcess(unsigned word)
     return nullptr;
 }
 
-// Another program of the session by the name of its module. KRNL386 has one
-// list of modules for all tasks, so GetModuleHandle finds a program another
-// task runs: a 16-bit one by the name in its header, a 32-bit one by its file.
-// Here every program is a process with a module table of its own.
+// Another 16-bit program of the session by the name in its header. KRNL386 has
+// one list of modules for all tasks, so GetModuleHandle finds a program another
+// task runs, but passes over the modules that stand for 32-bit programs: with
+// Notepad running, GetModuleHandle("NOTEPAD") does not give its module. Here
+// every program is a process with a module table of its own.
 Application *Application::Win16ForeignProgram(const char *bare) const
 {
     for (unsigned i = User::ProcessContextCount(); i-- > 0;)
     {
         auto *other = static_cast<Application *>(User::ProcessContextAt(i));
-        if (!other || other == this || other->state == Exited || other->state == Failed)
+        if (!other || other == this || other->state == Exited || other->state == Failed ||
+            !other->Win16Process() || !other->win16.state->module_count)
             continue;
-        char name[16] = {};
-        if (!other->Win16Process())
-        {
-            BareName(other->program_name, name);
-            name[8] = 0;
-        }
-        else if (other->win16.state->module_count)
-            CopyText(name, other->win16.state->modules[0].name, sizeof name);
+        const char *name = other->win16.state->modules[0].name;
         if (name[0] && Same(name, bare))
             return other;
     }
