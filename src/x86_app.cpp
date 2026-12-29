@@ -3892,6 +3892,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         (unsigned long long)(Win16LdtBytes - 1) | ((unsigned long long)(Win16LdtBase & 0xffffff) << 16) |
             (0x82ull << 40) | ((unsigned long long)(Win16LdtBase >> 24) << 56)};
     Store(SystemPageBase, descriptors, sizeof descriptors);
+    if (!arm64) InitializeInterruptTable();
     DescriptorTable gdt;
     gdt.base = SystemPageBase;
     gdt.limit = (3 + ThreadCapacity) * 8 - 1;
@@ -3916,7 +3917,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     // read that pointer, so static TLS needs nothing else in the TIB.
     Write32(teb + 0x2c, teb + 0x88);
     threads[0].id=AllocateThreadIdentity();if(!threads[0].id){Fail("Global thread identity capacity exhausted");return false;}
-    Write32(teb + 0x20,process_id);Write32(teb + 0x24, threads[0].id);
+    Write32(teb + 0x20, TibDebugContext(teb));Write32(teb + 0x24, threads[0].id);
     threads[0].app = this;
 
     threads[0].keyboard_layout = keyboard_layout_state.entries[0].layout;
@@ -3989,7 +3990,11 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     // program gives counter 2 of the 8253 a divisor over 42h and 43h and opens
     // the gate in 61h, which is what USER does for MessageBeep too.
     Check(cpu->SetPortHooks(GuestPortInput, GuestPortOutput, this));
-    Register(Reg::Esp, 0x0fffe000);
+    // Windows 98 enters a program with ESP at 0065FE3C, 452 bytes under the
+    // end of a page. SafeDisc reads ESP of the game it created suspended and
+    // refuses to go on when less than half of the page lies under it.
+    constexpr unsigned first_esp = 0x0fffee3c;
+    Register(Reg::Esp, first_esp);
     if (!arm64 && !Win16Process()) InstallThreadStartHandler(teb, 0x0ffff000);
     static_assert(ProcessExitGate == Exit, "the return stub of KERNEL32 leads to the exit gate");
     // Win98 enters a program from BaseProcessStart in KERNEL32, so the return
@@ -3997,7 +4002,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
     // page of KERNEL32 the gate itself stays the return address.
     // The return stub in the header page of KERNEL32 is x86 code; an ARM64
     // program returns into the exit gate itself.
-    Write32(0x0fffe000, !arm64 && virtual_memory.Access(Win98KernelBase + ProcessReturnOffset, 5, false)
+    Write32(first_esp, !arm64 && virtual_memory.Access(Win98KernelBase + ProcessReturnOffset, 5, false)
                             ? Win98KernelBase + ProcessReturnOffset : Exit);
     Register(Reg::Eip, image.Entry());
     Register(Reg::Eflags, 2);

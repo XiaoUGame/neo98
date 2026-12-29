@@ -45,6 +45,24 @@ bool Application::FlatThunkFile16(const char *leaf, bool system, char (&full)[26
             return true;
         }
     }
+    // The directories of PATH last. SafeDisc puts the CD there while it loads
+    // CLCD32.DLL from it, which connects CLCD16.DLL.
+    const unsigned variable = system ? 0 : FindProcessEnvironment("PATH");
+    char list[1024];
+    snprintf(list, sizeof list, "%s", variable ? ReadString(variable) : "");
+    for (char *root = strtok(list, ";"); root; root = strtok(nullptr, ";"))
+    {
+        const unsigned bytes = (unsigned)strlen(root);
+        const bool ends = root[bytes - 1] == '\\' || root[bytes - 1] == ':';
+        char path[600];
+        snprintf(path, sizeof path, "%.300s%s%s", root, ends ? "" : "\\", leaf);
+        unsigned handle = 0, status = 0;
+        if (!files.FullPath(path, full) && !files.Open(full, 1, 1, 3, 0, handle, status))
+        {
+            files.Close(handle);
+            return true;
+        }
+    }
     return false;
 }
 

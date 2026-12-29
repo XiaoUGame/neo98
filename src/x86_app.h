@@ -590,6 +590,19 @@ private:
     // The gate for software interrupts of the 32-bit guest, in
     // src/x86_interrupts.cpp.
     static void GuestInterrupt(Cpu &, unsigned number, void *context);
+    // TIB+20h. On Windows 98 this is not the process id of NT: KERNEL32 puts
+    // the thread's debug buffer there when it hands a thread to the debugger
+    // of its process (BFF88DF4), and zero stays everywhere else (BFF8649A).
+    // SafeDisc reads it. An ARM64 process has the TIB of its own system.
+    unsigned TibDebugContext(unsigned teb) const { return Arm64Process() ? process_id : debugger_process ? teb + 0xf00 : 0; }
+    // The interrupt table a program can read and change
+    // (src/x86_interrupt_table.inc), and the thread that took itself to ring
+    // 0 through it.
+    unsigned ring0_thread = 0;
+    bool interrupt_reported = false;
+    void InitializeInterruptTable();
+    bool ChangedInterruptHandler(unsigned vector);
+    bool Ring0Instruction();
     // Port input of the guest, src/x86_app.cpp. The refresh rate is the one the
     // display driver of this port reports for its modes.
     PcVga::Device *vga = nullptr;
@@ -3660,7 +3673,7 @@ private:
     void FreeSentMessages();
     unsigned ThreadApi(ApiName, const unsigned *);
     unsigned KernelAsyncApi(ApiName, const unsigned *);
-    unsigned ThreadContext(unsigned index, unsigned context, unsigned flags, bool set);
+    unsigned ThreadContext(unsigned index, unsigned context, unsigned flags, bool set, Application *caller = nullptr);
     void ContinueContext(unsigned context);
     bool EnqueueApc(unsigned,unsigned,const unsigned *,unsigned,unsigned);
     bool DeliverApcs();

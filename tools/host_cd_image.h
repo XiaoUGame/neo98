@@ -92,6 +92,21 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         return true;
     }
     U LeadOut() const override { return lead_out; }
+    Sector ReadSector(U lba, bool raw, unsigned char *out) override
+    {
+        const TrackRecord *t = TrackOf(lba);
+        if (!t || (raw ? t->sector_bytes != CdAudio::SectorBytes : t->audio))
+            return Sector::Missing;
+        unsigned char whole[CdAudio::SectorBytes];
+        const U sector = lba - t->start;
+        if (!ReadRaw(*t, sector, whole, t->sector_bytes, 0))
+            return Sector::Missing;
+        const bool full = t->sector_bytes == CdAudio::SectorBytes;
+        if (!t->audio && full && !Intact(whole))
+            return Sector::Bad;
+        memcpy(out, whole + (raw || !full ? 0 : whole[15] == 2 ? 24 : 16), raw ? CdAudio::SectorBytes : 2048);
+        return Sector::Read;
+    }
     U ReadAudio(U lba, U sectors, unsigned char *out) override
     {
         U done = 0;
@@ -445,6 +460,36 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         const unsigned long long at = t.offset + (unsigned long long)sector * t.sector_bytes + inside;
         return pread(file.handle, out, bytes, off_t(at)) == ssize_t(bytes);
     }
+    // Whether the data of a raw sector matches the checksum (EDC) stored in it.
+    // A sector that was unreadable on the original disc is in a BIN too, with
+    // data that does not match; a drive reports a read error for it, and copy
+    // protections such as SafeDisc look for that error. A tool that made an
+    // image without checksums leaves them zero: such a sector counts as good.
+    static bool Intact(const unsigned char *sector)
+    {
+        static const struct Table
+        {
+            U value[256];
+            Table()
+            {
+                for (U i = 0; i < 256; ++i)
+                {
+                    U v = i;
+                    for (U bit = 0; bit < 8; ++bit)
+                        v = v >> 1 ^ (v & 1 ? 0xd8018001u : 0);
+                    value[i] = v;
+                }
+            }
+        } table;
+        const bool second = sector[15] == 2; // MODE2 form 1 starts at its subheader
+        if (second ? (sector[18] & 0x20) != 0 : sector[15] != 1)
+            return true; // form 2 and mode 0 carry no data checksum we need
+        const U from = second ? 16 : 0, to = second ? 2072 : 2064, stored = Le32(sector + to);
+        U edc = 0;
+        for (U i = from; i < to; ++i)
+            edc = edc >> 8 ^ table.value[(edc ^ sector[i]) & 255];
+        return !stored || edc == stored;
+    }
     // 2048 user bytes of a data sector: behind the 16-byte header of a MODE1
     // raw sector, the 24-byte header of a MODE2 form 1 sector.
     bool ReadData(U sector, unsigned char *out, U inside, U bytes) const
@@ -461,10 +506,14 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         U header = 0;
         if (t->sector_bytes == 2352)
         {
-            unsigned char mode = 1;
-            if (!ReadRaw(*t, sector, &mode, 1, 15))
+            unsigned char whole[2352];
+            if (!ReadRaw(*t, sector, whole, sizeof whole, 0) || !Intact(whole))
                 return false;
-            header = mode == 2 ? 24 : 16;
+            header = whole[15] == 2 ? 24 : 16;
+            if (header + inside + bytes > sizeof whole)
+                return false;
+            memcpy(out, whole + header + inside, bytes);
+            return true;
         }
         return ReadRaw(*t, sector, out, bytes, header + inside);
     }
