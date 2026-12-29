@@ -22,6 +22,7 @@
 #include <drm_fourcc.h>
 #include <gbm.h>
 #include "mode.h"
+#include "scale.h"
 namespace HostKms
 {
 // A picture to draw into: 0x00RRGGBB, `stride` pixels from row to row.
@@ -487,18 +488,17 @@ inline void DrawKeyed(const Frame &f, const uint32_t *pixels, unsigned pw, unsig
         }
     }
 }
-inline void Draw(const Frame &f, const uint32_t *guest, const Placement &p)
+// exact: no mixed pixels, for a picture with the key colour of DrawKeyed.
+inline void Draw(const Frame &f, const uint32_t *guest, const Placement &p, bool exact = false)
 {
-    std::vector<unsigned> columns(size_t(p.width));
-    for (int x = 0; x < p.width; ++x) columns[size_t(x)] = unsigned(int64_t(x) * p.guest_width / p.width);
     for (unsigned y = 0; y < f.height; ++y)
     {
         uint32_t *row = f.pixels + size_t(y) * f.stride;
         if (int(y) < p.y || int(y) >= p.y + p.height) { memset(row, 0, f.width * 4); continue; }
-        const uint32_t *source = guest + size_t(int64_t(int(y) - p.y) * p.guest_height / p.height) * p.guest_width;
         if (p.x > 0) memset(row, 0, size_t(p.x) * 4);
-        for (int x = 0; x < p.width; ++x) row[p.x + x] = source[columns[size_t(x)]] & 0xffffff;
         if (p.x + p.width < int(f.width)) memset(row + p.x + p.width, 0, size_t(int(f.width) - p.x - p.width) * 4);
     }
+    if (p.width > 0 && p.height > 0)
+        Enlarge(f.pixels + size_t(p.y) * f.stride + p.x, f.stride, unsigned(p.width), unsigned(p.height), guest, p.guest_width, p.guest_height, exact);
 }
 }

@@ -281,7 +281,7 @@ int main(int argc, char **argv)
         if (areas.empty() || !compositor.Serial()) { picture.clear(); picture_w = picture_h = picture_serial = 0; }
         else video.Latest([&](const uint32_t *p, unsigned w, unsigned h) { picture.assign(p, p + size_t(w) * h); picture_w = w; picture_h = h; }, picture_serial);
         if (!areas.empty() && test_fullscreen) std::fill(frame.pixels, frame.pixels + size_t(frame.stride) * frame.height, HM_VIDEO_KEY);
-        else HostKms::Draw(frame, pixels, placement);
+        else HostKms::Draw(frame, pixels, placement, !areas.empty());
         for (const auto &a : areas)
         {
             const HostKms::Box box = a.fill ? HostKms::Box{0, 0, int(frame.width), int(frame.height)}
