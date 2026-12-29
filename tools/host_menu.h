@@ -55,6 +55,7 @@ enum class Action
     GameCreate, GameList, GameLaunch,
     Microphone, // Machine > Microphone in Windows; value 1 gives Windows the host's microphone
     Update,          // Neo98 > Check for updates ... (tools/host_update.h): what the title of the item says
+    SoundFont,       // Machine > MIDI instruments; path the SoundFont file, empty for the built-in tones
     UpdateAutomatic, // Neo98 > Install updates automatically; value 1 turns it on
 };
 struct Request
@@ -95,6 +96,8 @@ struct State
     bool online = true;      // the network cable of the guest's card
     bool wifi = false;       // Windows sees the Mac's wireless adapter (tools/host_devices)
     bool microphone = true;  // Windows sees the host's microphone as its recording device (src/sound.h)
+    std::string soundfont;   // host path of the SoundFont MIDI plays with, empty for the built-in tones
+    std::string soundfont_kept; // the one the settings name, also while its file is missing
     std::string address;     // the card's address as the guest sees it, empty without one
     // The title of the item for updates (tools/host_update.h); empty in a
     // build that does not update itself, whose menu has neither item. Busy

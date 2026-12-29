@@ -107,6 +107,14 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Elegir la unidad D:…",
         @"D: not mounted" :
             @"D: sin montar",
+        @"MIDI instruments" :
+            @"Instrumentos MIDI",
+        @"Built-in tones" :
+            @"Tonos integrados",
+        @"Choose SoundFont …" :
+            @"Elegir SoundFont…",
+        @"Choose a SoundFont (SF2) for MIDI music" :
+            @"Elija un SoundFont (SF2) para la música MIDI",
         @"Serial ports" :
             @"Puertos serie",
         @"disconnected" :

@@ -91,6 +91,7 @@ class Preferences
         options.offline = !saved.online;
         options.wifi = saved.wifi;
         options.microphone = saved.microphone;
+        options.soundfont = saved.soundfont;
         options.net_listen = saved.net_listen;
         options.seamless = saved.seamless;
         options.seamless_taskbar = saved.seamless_taskbar;
@@ -169,6 +170,7 @@ class Preferences
         saved.online = state.online;
         saved.wifi = state.wifi;
         saved.microphone = state.microphone;
+        saved.soundfont = state.soundfont_kept;
         saved.net_listen = state.net_listen;
         saved.seamless = state.seamless;
         saved.seamless_taskbar = state.seamless_taskbar;
