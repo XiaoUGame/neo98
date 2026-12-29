@@ -140,6 +140,25 @@ bool Application::Win16Descriptor(unsigned selector)
     }
     return Store(LdtBase + index * 8, bytes, sizeof bytes);
 }
+// The host of DPMI returns from INT 31h with the segment registers of its
+// client, and loading one reads its descriptor again: what the call changed
+// holds from the next instruction on. SimTower's copy loops give their own
+// code segment the default size of 32 bits this way and go on in it; an
+// emulated processor kept the descriptor it had and the loop never began.
+void Application::Win16ReloadSegments(unsigned selector)
+{
+    const auto *entry = selectors.Find(selector << 16);
+    if (!entry)
+        return;
+    static const int segments[] = {Reg::Cs, Reg::Ss, Reg::Ds, Reg::Es, Reg::Fs, Reg::Gs};
+    for (const int reg : segments)
+    {
+        const unsigned loaded = Register(reg) & 0xffff;
+        // CS takes only code, SS only data.
+        if ((loaded | 3) == (selector | 3) && (reg == Reg::Cs ? entry->code : reg != Reg::Ss || !entry->code))
+            Register(reg, loaded);
+    }
+}
 // A descriptor for a block of the process address space. `limit` is the last
 // addressable byte, as the descriptor counts it.
 unsigned Application::Win16Segment(unsigned base, unsigned limit, bool code, bool big)
@@ -1972,25 +1991,20 @@ Application *Application::Win32StandInProcess(unsigned word)
     return nullptr;
 }
 
-// Another program of the session by the name of its module. KRNL386 has one
-// list of modules for all tasks, so GetModuleHandle finds a program another
-// task runs: a 16-bit one by the name in its header, a 32-bit one by its file.
-// Here every program is a process with a module table of its own.
+// Another 16-bit program of the session by the name in its header. KRNL386 has
+// one list of modules for all tasks, so GetModuleHandle finds a program another
+// task runs, but passes over the modules that stand for 32-bit programs: with
+// Notepad running, GetModuleHandle("NOTEPAD") does not give its module. Here
+// every program is a process with a module table of its own.
 Application *Application::Win16ForeignProgram(const char *bare) const
 {
     for (unsigned i = User::ProcessContextCount(); i-- > 0;)
     {
         auto *other = static_cast<Application *>(User::ProcessContextAt(i));
-        if (!other || other == this || other->state == Exited || other->state == Failed)
+        if (!other || other == this || other->state == Exited || other->state == Failed ||
+            !other->Win16Process() || !other->win16.state->module_count)
             continue;
-        char name[16] = {};
-        if (!other->Win16Process())
-        {
-            BareName(other->program_name, name);
-            name[8] = 0;
-        }
-        else if (other->win16.state->module_count)
-            CopyText(name, other->win16.state->modules[0].name, sizeof name);
+        const char *name = other->win16.state->modules[0].name;
         if (name[0] && Same(name, bare))
             return other;
     }
@@ -6878,6 +6892,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->limit = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0009)
@@ -6907,6 +6922,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x000a)
@@ -6976,6 +6992,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0001)
@@ -7034,6 +7051,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->base = previous;
                 return answer(0x8025);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0301)
