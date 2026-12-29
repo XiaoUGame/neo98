@@ -2247,10 +2247,15 @@ RESUME_COMPAT_EXTRA = {
 # looked at it. Per platform, as the flags are part of the key.
 # - 0.2.40: LfnFail sets dos.errorcode, which every state holds; the DPMI host
 #   takes over the descriptors of an older state (DpmiOldTable).
+# - The code cache of the recompiler is memory of mmap on Linux too: a state
+#   holds none of it (DBPSerialize_CPU_Core_Dynrec), a load starts it empty.
 COMPATIBLE_KEYS = {
     'e52aa02f2b6d': 'fbe7d185adee', # Linux, 0.2.38
     'c7445d6a1617': '7730e2d0f87a', # macOS, 0.2.38
     'fe57be01cdc0': 'fbe7d185adee', # Linux ARM64: its own unwind helper, which no state holds
+    'c847111dd198': 'fbe7d185adee', # Linux: the code cache from mmap
+    '243dfb0d1361': '7730e2d0f87a', # macOS: the same sources, nothing else compiled
+    'f7ba28943f65': 'fbe7d185adee', # Linux ARM64: the code cache from mmap
 }
 
 

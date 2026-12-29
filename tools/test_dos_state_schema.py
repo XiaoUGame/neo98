@@ -18,9 +18,9 @@ import build_dosbox_pure as core
 # REVIEWED is the key the states carry, SOURCES the one of the sources, which
 # also changes when the states stay readable (core.COMPATIBLE_KEYS).
 REVIEWED = {'darwin': '7730e2d0f87a', 'linux': 'fbe7d185adee'}[sys.platform]
-SOURCES = {'darwin': 'c7445d6a1617', 'linux': 'e52aa02f2b6d'}[sys.platform]
+SOURCES = {'darwin': '243dfb0d1361', 'linux': 'c847111dd198'}[sys.platform]
 if sys.platform == 'linux' and platform.machine() == 'aarch64':
-    SOURCES = 'fe57be01cdc0'  # the unwind helper of its own
+    SOURCES = 'f7ba28943f65'  # the unwind helper of its own
 
 
 class ArchiveIdentity(unittest.TestCase):
