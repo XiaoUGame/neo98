@@ -25,6 +25,7 @@
 #include "legacy_data.h"
 #include "../src/volume.h"
 #include "../src/system_tree.h"
+#include "host_cd_disc.h"
 #include "host_cd_image.h"
 #include "../src/win98_short_alias.h"
 #include <algorithm>
@@ -2724,6 +2725,9 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
             return false;
         Volume::Mount(extra.letter, &drives[next++], extra.cdrom ? Volume::Cdrom : Volume::Fixed,
                       writable);
+        // The music of a CD in a real drive (tools/host_cd_disc.h).
+        if (extra.cdrom)
+            HostCdDisc::Insert(extra.letter, path);
     }
     return true;
 }
