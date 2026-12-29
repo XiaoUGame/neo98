@@ -341,7 +341,7 @@ code_start:
         call put_line
 
 ; ---- topmost
-        mov [wc + 2], word procedure
+        mov word [wc + 2], procedure
         mov [wc + 4], cs
         mov ax, [instance]
         mov [wc + 10], ax
