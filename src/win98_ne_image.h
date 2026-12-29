@@ -457,6 +457,29 @@ class Image
     const unsigned char *data = nullptr;
     unsigned size = 0, base = 0;
 };
+// A DOS program in an NE file: Borland's 16-bit DOS extender keeps its
+// programs in this format (Borland Pascal 7, Borland C++; the game Tyrian).
+// Their DOS stub starts RTM.EXE, which loads the image under DPMI and is the
+// module RTM they import. Windows has no such module, so a file that names it
+// is no Windows program, whatever system its header claims.
+inline bool IsDosExtended(const void *bytes, unsigned length)
+{
+    const auto *data = static_cast<const unsigned char *>(bytes);
+    const auto word = [data](unsigned at) { return unsigned(data[at] | data[at + 1] << 8); };
+    if (!data || length < 64 || data[0] != 'M' || data[1] != 'Z')
+        return false;
+    const unsigned at = word(0x3c) | word(0x3e) << 16;
+    if (!at || at > length || length - at < 0x40 || data[at] != 'N' || data[at + 1] != 'E')
+        return false;
+    const unsigned count = word(at + 0x1e), references = at + word(at + 0x28), names = at + word(at + 0x2a);
+    for (unsigned i = 0; i < count && references + i * 2 + 2 <= length; ++i)
+    {
+        const unsigned name = names + word(references + i * 2);
+        if (name + 4 <= length && data[name] == 3 && data[name + 1] == 'R' && data[name + 2] == 'T' && data[name + 3] == 'M')
+            return true;
+    }
+    return false;
+}
 // True for a file that begins like an NE image. Used by the process loader to
 // decide which of the two loaders owns a file, before anything is allocated.
 inline bool IsImage(const void *bytes, unsigned length)
