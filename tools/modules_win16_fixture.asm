@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-2.0-or-later
 ; What the 16-bit setup toolkit of Microsoft and the game SimTower ask of
-; KERNEL and GDI (tools/test_win16_modules_host.py). Built four times:
+; KERNEL, GDI and USER (tools/test_win16_modules_host.py). Built four times:
 ;
 ;   (nothing)  MODS16.EXE, the program that asks
 ;   KID        KID16.EXE, which only stands in C:\M16\SUB: it writes its
@@ -30,6 +30,10 @@
 ;              the fourth selector, and two pixels written through the second
 ;              and the fourth; then whether the second selector still reads
 ;              when the bitmap is deleted
+;   topmost    a hidden window with a window procedure of the program after
+;              SetWindowPos with HWND_TOPMOST and SWP_SHOWWINDOW, after
+;              HWND_NOTOPMOST with SWP_HIDEWINDOW, and after DeferWindowPos as
+;              at first: 10h for visible, 8 for topmost
         bits 16
 section header start=0
         dw code_end - code_start, data_end - data_start, (fix_end - fix_start) / 6
@@ -336,6 +340,65 @@ code_start:
         add sp, 28
         call put_line
 
+; ---- topmost
+        mov [wc + 2], word procedure
+        mov [wc + 4], cs
+        mov ax, [instance]
+        mov [wc + 10], ax
+        mov [wc + 24], ds
+        FARDATA wc
+        API 2, 57                       ; RegisterClass
+        FARDATA class_name
+        push dword 0
+        push dword 80000000h            ; WS_POPUP
+        push word 50
+        push word 50
+        push word 100
+        push word 100
+        push dword 0
+        push word [instance]
+        push dword 0
+        API 2, 41                       ; CreateWindow
+        mov [hwnd], ax
+        push ax
+        push word -1                    ; HWND_TOPMOST
+        push dword 0
+        push dword 0
+        push word 53h                   ; NOSIZE, NOMOVE, NOACTIVATE, SHOWWINDOW
+        API 2, 232                      ; SetWindowPos
+        call shown
+        mov [top_set], ax
+        push word [hwnd]
+        push word -2                    ; HWND_NOTOPMOST
+        push dword 0
+        push dword 0
+        push word 93h                   ; NOSIZE, NOMOVE, NOACTIVATE, HIDEWINDOW
+        API 2, 232                      ; SetWindowPos
+        call shown
+        mov [top_reset], ax
+        push word 1
+        API 2, 259                      ; BeginDeferWindowPos
+        push ax
+        push word [hwnd]
+        push word -1
+        push dword 0
+        push dword 0
+        push word 53h
+        API 2, 260                      ; DeferWindowPos
+        push ax
+        API 2, 261                      ; EndDeferWindowPos
+        call shown
+        push ax
+        push word [top_reset]
+        push word [top_set]
+        push word [hwnd]
+        API 2, 53                       ; DestroyWindow
+        FARDATA f_topmost
+        FARDATA line
+        API 2, 420                      ; wsprintf
+        add sp, 14
+        call put_line
+
         mov si, s_done
         call put
         push word [outfile]
@@ -360,6 +423,25 @@ late:   API 1, 29                       ; Yield
         cmp ax, 20000
         ret
 %ifndef KID
+; shown: 10h for a visible window, 8 for a topmost one.
+shown:  push word [hwnd]
+        push word -20                   ; GWL_EXSTYLE
+        API 2, 135                      ; GetWindowLong
+        and ax, 8
+        push ax
+        push word [hwnd]
+        API 2, 49                       ; IsWindowVisible
+        call flag
+        shl ax, 4
+        pop dx
+        or ax, dx
+        ret
+; The window procedure: DefWindowProc, reached with a far jump.
+procedure:
+        db 0eah, 0ffh, 0ffh, 0, 0
+[section fix]
+        dw procedure + 1 - code_start, 2, 107
+section code
 ; instance_flag: 1 for a handle in AX, else the error number in it.
 instance_flag:
         cmp ax, 32
@@ -414,6 +496,11 @@ limit_first dd 0
 limit_last dd 0
 pixel    dd 0
 corner   dd 0
+hwnd     dw 0
+top_set  dw 0
+top_reset dw 0
+wc       dw 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, class_name, 0
+class_name db 'M16', 0
 inner    db 'M16 INNER', 0
 outer    db 'M16 OUTER', 0
 outname  db 'C:\M16\RESULT.TXT', 0
@@ -433,6 +520,7 @@ f_other  db 'other|%u,%u|%u,%u', 13, 10, 0
 f_library db 'library|%u|inner %u|outer %u', 13, 10, 0
 f_resources db 'resources|%u|clut %lu|picture %lu', 13, 10, 0
 f_dib    db 'dib|offset %u|limits %lu,%lu|pixels %06lx,%06lx|deleted %u', 13, 10, 0
+f_topmost db 'topmost|%x|%x|%x', 13, 10, 0
 s_done   db 'done', 13, 10, 'MEASURE_DONE', 13, 10, 0
 bmi      dd 40, 640, 400
          dw 1, 8

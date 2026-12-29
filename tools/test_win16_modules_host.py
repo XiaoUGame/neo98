@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""What SimTower and the setup toolkit it comes with ask of KERNEL and GDI.
+"""What SimTower and the setup toolkit it comes with ask of KERNEL, GDI, USER.
 
 The setup (Microsoft's 16-bit setup toolkit, in many programs of 1993 to
 1996) and the game stopped in Neo98 one after the other for these reasons,
@@ -22,6 +22,10 @@ which tools/modules_win16_fixture.asm asks for one by one:
   dib        WinG hands out the bits of CreateDIBSection (GDI.489) and the
              game steps through them 64 KB at a time with __AHSHIFT, but
              there was one selector for all of them
+  topmost    the game shows its tools and hints with SetWindowPos,
+             HWND_TOPMOST and SWP_SHOWWINDOW. The word FFFFh was taken for a
+             window, from the program and from its answer to
+             WM_WINDOWPOSCHANGING, and nothing was shown
 
     build/analysis-venv/bin/python tools/test_win16_modules_host.py [--no-build]
 """
@@ -52,6 +56,7 @@ other|1,1|0,0
 library|1|inner 1|outer 1
 resources|200|clut 1024|picture 48
 dib|offset 0|limits 255999,59391|pixels 0000ff,0000ff|deleted 0
+topmost|18|0|18
 done
 MEASURE_DONE
 '''
