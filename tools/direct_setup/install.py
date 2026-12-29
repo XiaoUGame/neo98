@@ -116,7 +116,7 @@ class Steps:
         plan = Plan(self.work / 'flat'); plan.select(); drive = self.drive
         ini = drive / 'NEOSEC.INI'; ini.unlink(missing_ok=True)
         last = lambda text: int(re.search(r'last=(\d+)', text).group(1))
-        self.progress.step(16, 45, 'installing Windows 98', (ini, last, lambda: len(plan.sections)))
+        self.progress.step(15, 46, 'installing Windows 98', (ini, last, lambda: len(plan.sections)))
         (drive / 'NEOSEC.EXE').write_bytes(mkpid.sections([f'{section} 128 C:\\NEOINF\\{inf.upper()}' for inf, section in plan.sections]))
         self.run(300, 'C:\\NEOSEC.EXE', 'NEOSEC.EXE')
         last = last(ini.read_text('latin-1')) if ini.exists() else -1
@@ -156,7 +156,7 @@ class Steps:
         # FIRST-START.md), so the request is kept from RUNONCE here and put back, with HWSetup, after it.
         self.regedit(f'[{KEY}\\RunOnce\\Setup]\n' + ''.join(f'"{name}"=-\n' for name in self.time_zone_jobs()) + f'\n[{KEY}\\MS-DOSOptions\\CD-ROM]\n"Flags"=hex:00,00,00,00\n\n[{KEY}\\Setup]\n"WallPaperRestore"=-\n')
         # RUNONCE.EXE -m, as MSGSRV32 starts it while HWSetup is set, runs RunOnce\Setup, RunOnce and RunOnceEx.
-        self.progress.step(74, 88, "preparing Windows' first start")
+        self.progress.step(75, 88, "preparing Windows' first start")
         jobs = run(300, 'C:\\WINDOWS\\SYSTEM\\RUNONCE.EXE', 'RUNONCE.EXE -m', NEO98_VOLUME_KB=DISK_KB)
         if 'CreateProcess application' not in jobs: raise Failed('the jobs of the first start did not run')
         # The catalog of each INF a device was installed from: SETUPX notes it below Setup\\SetupX\\Cert as INF\\CATALOG\\x.cat, and
@@ -239,9 +239,9 @@ def install(work, key, progress):
     try:
         # The file "seeded" says the tree before the key is there: a run that stopped at the product key goes on from here.
         if not (steps.work / 'seeded').is_file():
-            progress.step(3, 8, 'copying the Windows files'); steps.lay_out(); (steps.work / 'seeded').touch()
+            progress.step(2, 7, 'copying the Windows files'); steps.lay_out(); (steps.work / 'seeded').touch()
         # The product key: Windows' own check (SETUPX.DLL PIDGEN3, PIDGEN.DLL) must accept it, or nothing is installed.
-        progress.step(8, 10, 'checking the product key')
+        progress.step(7, 9, 'checking the product key')
         checked = steps.tool('productkey.py', 'm', input=key + '\n')
         if checked.returncode == 3: return False   # refused; any other failure is not the key's
         steps.need(checked, 'the product key could not be checked')
@@ -249,7 +249,7 @@ def install(work, key, progress):
         # The device classes (Services\\Class) come first, as in Setup: its SYSTEM.1ST, the registry before the first boot, has
         # every class, and a section run later overwrites a class value (Media's Icon "0" over the "-1" of the class INFs).
         for name in ('classes.count', 'devices.count'): (steps.tree / name).unlink(missing_ok=True)
-        progress.step(10, 16, 'preparing the devices', counted('NEOCLASS.INI', 'classes.count'))
+        progress.step(9, 15, 'preparing the devices', counted('NEOCLASS.INI', 'classes.count'))
         steps.need(steps.tool('classes.py', 'm', 400), 'the device classes could not be installed')
         # STI.INF's [ClassInstall] also writes Control\\StillImage\\Logging, and SYSTEM.1ST has no such key.
         # shortcut: what in Setup drops it is not found; only this key of a class INF is known to go, upgrade if another shows up.
@@ -273,8 +273,8 @@ def install(work, key, progress):
         # installer is the one that finds it missing, copies it and notes it in Control\\InstalledFiles; here the section
         # run before has it already.
         steps.spelled(drive / 'WINDOWS', 'SERVICES').unlink(missing_ok=True)
-        # Every device is counted; after the last one the network's own installer works on, on a Mac longer than all of them took.
-        progress.step(45, 74, 'installing the devices', counted('NEODEV.INI', 'devices.count'), 56)
+        # Every device is counted; after the last one the network's own installer works on, up to a third of the time they took.
+        progress.step(46, 75, 'installing the devices', counted('NEODEV.INI', 'devices.count'), 69)
         steps.need(steps.tool('devices.py', 'm', 400), 'a device could not be installed')
         steps.need(steps.tool('upper83.py', 'm'), 'the names of the files could not be set')   # again: the installers are 16-bit code as well
         steps.first_boot()

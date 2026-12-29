@@ -174,7 +174,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
     if not (work / 'seeded').is_file():          # else: the last run stopped at the product key
         shutil.rmtree(work, ignore_errors=True)
         shutil.copytree(SCRIPTS, work, ignore=shutil.ignore_patterns('__pycache__'))
-        progress.step(1, 3, 'unpacking the CD')
+        progress.step(1, 2, 'unpacking the CD')
         unpack(iso, work / 'flat')
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')

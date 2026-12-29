@@ -55,7 +55,7 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself: Windows' own Setup engine installs Windows inside Neo98, without a virtual machine and without restarts. It takes about four minutes on a Mac with an M1.
+**4. Let Windows Setup run.** Setup now runs by itself: Windows' own Setup engine installs Windows inside Neo98, without a virtual machine and without restarts. The window shows how far it is in percent. It takes about four minutes on a Mac with an M1.
 
 The CD that came with a PC (OEM) installs this way. With a CD from a shop, or when something goes wrong on the way, Neo98 runs the whole Windows Setup in a virtual machine instead. You can watch along in the window, Windows restarts a few times, and it takes about 20 minutes. Start Neo98 with `--setup-qemu` to choose this setup yourself.
 
