@@ -140,6 +140,9 @@ inline bool FirstRun(int argc, char **argv)
     auto pick = +[](GtkButton *, gpointer data) { static_cast<Picker *>(data)->Show(); };
     g_signal_connect(folder, "clicked", G_CALLBACK(pick), &pick_folder); g_signal_connect(image, "clicked", G_CALLBACK(pick), &pick_image);
     int response = 0; g_signal_connect(window, "response", G_CALLBACK(+[](GtkDialog *, gint value, gpointer data) { *static_cast<int *>(data) = value; }), &response);
+    // Escape and the close button: GTK would destroy the window after the answer, and the loops below still use it.
+    g_signal_connect(window, "delete-event", G_CALLBACK(+[](GtkWidget *, GdkEvent *, gpointer data) -> gboolean {
+        *static_cast<int *>(data) = GTK_RESPONSE_DELETE_EVENT; return TRUE; }), &response);
     gtk_widget_show_all(window);
     // Test input follows the same form and response path as the buttons.
     if (const char *test = getenv("NEO98_LINUX_SETUP_SOURCE"))
@@ -148,6 +151,9 @@ inline bool FirstRun(int argc, char **argv)
         GtkTextIter end; gtk_text_buffer_get_end_iter(buffer, &end); gtk_text_buffer_insert(buffer, &end, message.c_str(), int(message.size()));
         if (gtk_text_buffer_get_char_count(buffer) > 100000)
         { GtkTextIter start, until; gtk_text_buffer_get_start_iter(buffer, &start); gtk_text_buffer_get_iter_at_offset(buffer, &until, 20000); gtk_text_buffer_delete(buffer, &start, &until); }
+        // The newest line stays in view: the log is what shows that setup goes on.
+        gtk_text_buffer_get_end_iter(buffer, &end); gtk_text_buffer_place_cursor(buffer, &end);
+        gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(text), gtk_text_buffer_get_insert(buffer));
         printf("%s", message.c_str()); fflush(stdout);
     };
     bool success = false; std::string chosen;
@@ -212,8 +218,8 @@ inline bool FirstRun(int argc, char **argv)
         if (WIFEXITED(result) && WEXITSTATUS(result) == 3)
         {
             // The key: refused by Windows, or malformed. The setup without QEMU keeps what it
-            // made before the key, and the next Install goes on there; the one with QEMU starts again.
-            append("Windows Setup did not accept the product key. Check it and click Install again.\n");
+            // made before the key, and the next Start goes on there; the one with QEMU starts again.
+            append("Windows Setup did not accept the product key. Check it and click Start again.\n");
             gtk_widget_grab_focus(key);
         }
         else
