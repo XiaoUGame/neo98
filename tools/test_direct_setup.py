@@ -79,6 +79,22 @@ class DirectSetupTest(unittest.TestCase):
             for name in ('setupc.inf', 'winver.inf'): (work / 'flat' / name).write_text('[A]\n' + other + strings, encoding='latin-1')
             with self.assertRaises(install.Failed): install.Steps.time_zone_jobs(steps)
 
+    def test_keyboard_file_of_the_language_of_the_cd(self):
+        sys.path.insert(0, str(direct_setup.SCRIPTS / 'tools'))
+        import finish
+        layouts = 'hkey_local_machine\\system\\currentcontrolset\\control\\keyboard layouts\\'
+        registry = {layouts + '00000407': {'layout file': '"kbdgr.kbd"'}, layouts + '0000080a': {'layout file': '"kbdla.kbd"'}}
+        with tempfile.TemporaryDirectory() as temporary:
+            flat, system = Path(temporary) / 'flat', Path(temporary) / 'SYSTEM'; flat.mkdir(); system.mkdir()
+            for name in ('kbdgr.kbd', 'kbdla.kbd', 'kbdus.kbd'): (flat / name).write_text(name)
+            for locale, name in (('00000407', 'KBDGR.KBD'), ('0000080A', 'KBDLA.KBD')):
+                registry['hkey_users\\.default\\control panel\\international'] = {'locale': f'"{locale}"'}
+                finish.keyboard(registry, flat, system)
+                self.assertEqual((system / name).read_text(), name.lower())
+            self.assertEqual(sorted(p.name for p in system.iterdir()), ['KBDGR.KBD', 'KBDLA.KBD'])
+            registry['hkey_users\\.default\\control panel\\international'] = {}
+            self.assertEqual(finish.keyboard(registry, flat, system), '')
+
     def test_refused_key_is_exit_code_3_and_keeps_the_tree_before_the_key(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, _, finish, _ = self.setup(temporary, installed=False)
