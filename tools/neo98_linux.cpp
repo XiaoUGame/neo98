@@ -737,6 +737,8 @@ static int RunHost(int argc, char **argv)
     }
     std::unique_ptr<HostCdImage::Image> cd;
     std::vector<std::unique_ptr<HostVolume::Drive>> clipboard_drives;
+    // Windows ends before the disc and the drives above go: it closes files on them.
+    struct DrivesEnd { LinuxHost::Session &session; ~DrivesEnd() { session.Stop(); } } drives_end{session};
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
@@ -2650,9 +2652,10 @@ int main(int argc, char **argv)
     // As on macOS: GTK, Pango and GLib keep threads of their own to the end,
     // and a DOS machine may keep its own. The destructors of the static
     // objects and of the libraries would take away what those still use.
-    // Everything is written here; leave without them. The helper processes
-    // end with this one (PR_SET_PDEATHSIG, tools/host_native_cpu.cpp).
-    Files::System().Flush();
+    // Leave without them. LinuxHost::Session::Stop has written the files; the
+    // registry is written here, as the handler of RegistryFile did at exit.
+    // The helper processes end with this one (PR_SET_PDEATHSIG,
+    // tools/host_native_cpu.cpp).
     Registry::Flush();
     if (RenderProfile::Enabled()) RenderProfile::Counters().Report();
     fflush(nullptr);

@@ -282,7 +282,13 @@ class Session
     void Stop()
     {
         CdAudio::ResetAll();
-        if (app) { X86::Application::TerminateChildren(0); app.reset(); }
+        if (app)
+        {
+            X86::Application::TerminateChildren(0); app.reset();
+            // What the drives still hold back goes to the disk while they are
+            // there: the host leaves without their destructors (main).
+            Files::System().Flush();
+        }
 #ifdef NEO98_WITH_DOSBOX
         HostDosVm::Uninstall();
 #endif
