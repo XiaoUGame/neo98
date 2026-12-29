@@ -2280,6 +2280,7 @@ private:
         ~Win16TaskStack();
     };
     bool Win16Descriptor(unsigned selector);
+    void Win16ReloadSegments(unsigned selector);
     unsigned Win16Segment(unsigned base, unsigned limit, bool code, bool big);
     void Win16FreeSelector(unsigned selector);
     unsigned Win16Linear(unsigned selector, unsigned offset) const;

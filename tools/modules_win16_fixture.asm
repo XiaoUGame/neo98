@@ -34,6 +34,10 @@
 ;              SetWindowPos with HWND_TOPMOST and SWP_SHOWWINDOW, after
 ;              HWND_NOTOPMOST with SWP_HIDEWINDOW, and after DeferWindowPos as
 ;              at first: 10h for visible, 8 for topmost
+;   descriptor the program gives its own code segment the default size of 32
+;              bits with DPMI 000Ch and goes on in it (1), then 16 bits again
+;              (1); then the byte a loaded selector reads, before and after
+;              DPMI 0007h moves its base by one
         bits 16
 section header start=0
         dw code_end - code_start, data_end - data_start, (fix_end - fix_start) / 6
@@ -399,6 +403,80 @@ code_start:
         add sp, 14
         call put_line
 
+; ---- descriptor
+        push ds
+        pop es
+        mov di, descriptor
+        mov bx, cs
+        mov ax, 000bh
+        int 31h
+        or byte [descriptor + 6], 40h
+        mov ax, 000ch
+        int 31h
+        xor ax, ax                      ; the same bytes for both sizes: a
+        mov ah, 80h                     ; carry in 16-bit code only
+        add ax, ax
+        jc short .narrow
+        bits 32
+        inc word [wide]
+        and byte [descriptor + 6], 0bfh
+        mov ax, 000ch
+        int 31h
+        bits 16
+        xor ax, ax
+        mov ah, 80h
+        add ax, ax
+        adc word [back], 0
+        jmp short .bases
+.narrow:
+        and byte [descriptor + 6], 0bfh
+        mov ax, 000ch
+        int 31h
+.bases: xor ax, ax
+        mov cx, 1
+        int 31h                         ; one descriptor
+        mov si, ax
+        mov bx, ds
+        mov ax, 6
+        int 31h                         ; the base of the data
+        add dx, digits
+        adc cx, 0
+        mov bx, si
+        mov ax, 7
+        int 31h
+        push cx
+        push dx
+        xor cx, cx
+        mov dx, 15
+        mov ax, 8
+        int 31h                         ; its limit
+        mov es, si
+        pop dx
+        pop cx
+        xor ax, ax
+        mov al, [es:0]
+        push ax
+        add dx, 1
+        adc cx, 0
+        mov ax, 7
+        int 31h
+        pop dx
+        xor ax, ax
+        mov al, [es:0]
+        push ds
+        pop es
+        push ax
+        push dx
+        push word [back]
+        push word [wide]
+        mov ax, 1
+        int 31h                         ; the descriptor is free again
+        FARDATA f_descriptor
+        FARDATA line
+        API 2, 420                      ; wsprintf
+        add sp, 16
+        call put_line
+
         mov si, s_done
         call put
         push word [outfile]
@@ -499,6 +577,10 @@ corner   dd 0
 hwnd     dw 0
 top_set  dw 0
 top_reset dw 0
+descriptor times 8 db 0
+wide     dw 0
+back     dw 0
+digits   db '12'
 wc       dw 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, class_name, 0
 class_name db 'M16', 0
 inner    db 'M16 INNER', 0
@@ -521,6 +603,7 @@ f_library db 'library|%u|inner %u|outer %u', 13, 10, 0
 f_resources db 'resources|%u|clut %lu|picture %lu', 13, 10, 0
 f_dib    db 'dib|offset %u|limits %lu,%lu|pixels %06lx,%06lx|deleted %u', 13, 10, 0
 f_topmost db 'topmost|%x|%x|%x', 13, 10, 0
+f_descriptor db 'descriptor|%u,%u|%c,%c', 13, 10, 0
 s_done   db 'done', 13, 10, 'MEASURE_DONE', 13, 10, 0
 bmi      dd 40, 640, 400
          dw 1, 8

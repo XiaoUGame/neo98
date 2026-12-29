@@ -26,6 +26,9 @@ which tools/modules_win16_fixture.asm asks for one by one:
              HWND_TOPMOST and SWP_SHOWWINDOW. The word FFFFh was taken for a
              window, from the program and from its answer to
              WM_WINDOWPOSCHANGING, and nothing was shown
+  descriptor the game's copy loops make their own code segment one of 32 bits
+             with DPMI 000Ch and run on in it. On the Mac the emulated
+             processor kept the old size, and the game never left the loop
 
     build/analysis-venv/bin/python tools/test_win16_modules_host.py [--no-build]
 """
@@ -57,6 +60,7 @@ library|1|inner 1|outer 1
 resources|200|clut 1024|picture 48
 dib|offset 0|limits 255999,59391|pixels 0000ff,0000ff|deleted 0
 topmost|18|0|18
+descriptor|1,1|1,2
 done
 MEASURE_DONE
 '''

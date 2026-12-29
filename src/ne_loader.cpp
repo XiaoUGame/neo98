@@ -140,6 +140,25 @@ bool Application::Win16Descriptor(unsigned selector)
     }
     return Store(LdtBase + index * 8, bytes, sizeof bytes);
 }
+// The host of DPMI returns from INT 31h with the segment registers of its
+// client, and loading one reads its descriptor again: what the call changed
+// holds from the next instruction on. SimTower's copy loops give their own
+// code segment the default size of 32 bits this way and go on in it; an
+// emulated processor kept the descriptor it had and the loop never began.
+void Application::Win16ReloadSegments(unsigned selector)
+{
+    const auto *entry = selectors.Find(selector << 16);
+    if (!entry)
+        return;
+    static const int segments[] = {Reg::Cs, Reg::Ss, Reg::Ds, Reg::Es, Reg::Fs, Reg::Gs};
+    for (const int reg : segments)
+    {
+        const unsigned loaded = Register(reg) & 0xffff;
+        // CS takes only code, SS only data.
+        if ((loaded | 3) == (selector | 3) && (reg == Reg::Cs ? entry->code : reg != Reg::Ss || !entry->code))
+            Register(reg, loaded);
+    }
+}
 // A descriptor for a block of the process address space. `limit` is the last
 // addressable byte, as the descriptor counts it.
 unsigned Application::Win16Segment(unsigned base, unsigned limit, bool code, bool big)
@@ -6878,6 +6897,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->limit = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0009)
@@ -6907,6 +6927,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x000a)
@@ -6976,6 +6997,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 *entry = previous;
                 return answer(0x8022);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0001)
@@ -7034,6 +7056,7 @@ void Application::Win16Interrupt(Cpu &cpu, unsigned number, void *context)
                 entry->base = previous;
                 return answer(0x8025);
             }
+            app.Win16ReloadSegments(selector);
             return answer(0);
         }
         if (function == 0x0301)
