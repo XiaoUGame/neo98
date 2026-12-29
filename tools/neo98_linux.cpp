@@ -705,6 +705,7 @@ int main(int argc, char **argv)
     Sound::Microphone::SetEnabled(menu.microphone);
     // Machine > MIDI instruments. A file that is gone leaves the built-in
     // tones; the setting stays.
+    menu.soundfont_included = !HostSoundFont::Included().empty();
     menu.soundfont_kept = options.soundfont;
     if (!options.soundfont.empty())
     {

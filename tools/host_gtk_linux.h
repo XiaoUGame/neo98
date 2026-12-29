@@ -6,6 +6,7 @@
 #include <tuple>
 #include "host_menu.h"
 #include "host_refresh.h"
+#include "host_soundfont.h"
 #include "../src/neo98_oem_logo.h"
 #include <SDL.h>
 #include <SDL_syswm.h>
@@ -383,6 +384,7 @@ inline GtkWidget *MenuBar()
     };
     heading("Instruments");
     Item(instruments, "_Built-in tones", "soundfont-none", true);
+    gtk_widget_set_no_show_all(Item(instruments, "_Included SoundFont (TimGM6mb)", "soundfont-included", true), TRUE);
     Item(instruments, "_Choose SoundFont…", "soundfont", true);
     Separator(instruments);
     // User Bank 1 of a Sound Blaster AWE32.
@@ -465,7 +467,7 @@ inline void Update(const HostMenu::State &state)
         return std::tie(s.dos_program, s.states, s.states_last, s.states_blocked, s.paused,
                         s.pause_unfocused, s.online, s.net_listen, s.seamless, s.seamless_taskbar,
                         s.seamless_windows, s.seamless_icons, s.seamless_dock, s.wheel_focus,
-                        s.fullscreen, s.scale, s.soundfont, s.extra_soundfont, s.refresh, s.monitor_refresh, s.guest_windows, s.update, s.update_automatic, s.update_busy);
+                        s.fullscreen, s.scale, s.soundfont, s.soundfont_included, s.extra_soundfont, s.refresh, s.monitor_refresh, s.guest_windows, s.update, s.update_automatic, s.update_busy);
     };
     const bool changed = !menu_updated || controls(current) != controls(state);
     const bool windows_changed = current.guest_windows != state.guest_windows;
@@ -492,9 +494,13 @@ inline void Update(const HostMenu::State &state)
     Check("network-wifi", state.wifi);
     Check("microphone", state.microphone);
     Check("soundfont-none", state.soundfont.empty());
-    Check("soundfont", !state.soundfont.empty());
+    const bool included = state.soundfont == HostSoundFont::IncludedName, chosen = !state.soundfont.empty() && !included;
+    Check("soundfont-included", included);
+    if (auto found = checks.find("soundfont-included"); found != checks.end())
+        gtk_widget_set_visible(found->second, state.soundfont_included);
+    Check("soundfont", chosen);
     if (auto found = checks.find("soundfont"); found != checks.end())
-        gtk_menu_item_set_label(GTK_MENU_ITEM(found->second), state.soundfont.empty() ? "Choose SoundFont…"
+        gtk_menu_item_set_label(GTK_MENU_ITEM(found->second), !chosen ? "Choose SoundFont…"
             : ("SoundFont: " + state.soundfont.substr(state.soundfont.rfind('/') + 1) + "…").c_str());
     Check("extra-soundfont-none", state.extra_soundfont.empty());
     Check("extra-soundfont", !state.extra_soundfont.empty());

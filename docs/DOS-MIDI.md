@@ -6,12 +6,12 @@ With a SoundFont, or with the ROM files of a Roland MT-32 or SC-55, the same
 music sounds as it did on the real thing.
 
 One SoundFont for everything, Windows programs as well, is chosen with
-**Machine > MIDI instruments** ([MIDI-SOUNDFONTS.md](MIDI-SOUNDFONTS.md)). This
-page is about a file for one DOS program, which goes before that choice, and
+**Machine > MIDI instruments** ([MIDI-SOUNDFONTS.md](MIDI-SOUNDFONTS.md)), where
+Neo98 also has a free one ready. This page is about a file for one DOS program, which goes before that choice, and
 the only way to an MT-32 or SC-55.
 
-You need the files yourself. Neo98 comes without any, and the ROM files belong
-to Roland: take them from a module you own.
+You need the files yourself. The ROM files belong to Roland, so Neo98 cannot
+bring them along: take them from a module you own.
 
 ## Set it up
 

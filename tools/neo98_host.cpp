@@ -2235,6 +2235,7 @@ int main(int real_argc, char **real_argv)
     Sound::Microphone::SetEnabled(microphone);
     // The instruments of MIDI music. A file that is gone, on a disk that is
     // not there today, leaves the built-in tones; the setting stays.
+    menu_state.soundfont_included = !HostSoundFont::Included().empty();
     if (!soundfont.empty()) {
         std::string error;
         const bool okay = HostSoundFont::Choose(soundfont, error);

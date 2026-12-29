@@ -16,7 +16,7 @@
 // net.listen = 127.0.0.1 Network > Allow LAN connections; any opens all interfaces
 // net.wifi = 0 Network > Wi-Fi in Windows
 // audio.microphone = 1 Machine > Microphone in Windows
-// audio.soundfont = /path/to.sf2 Machine > MIDI instruments; without it the built-in tones
+// audio.soundfont = /path/to.sf2 Machine > MIDI instruments, or "included" for the one Neo98 comes with; without it the built-in tones
 // audio.soundfont.extra = /path/to.sf2 the same menu, the SoundFont of User Bank 1
 // pause.unfocused = 0 Machine > Pause when Neo98 loses focus
 // cdrom = /path/to.iso the disc in the CD-ROM drive

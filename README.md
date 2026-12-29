@@ -87,7 +87,7 @@ Setup works the same way as on the Mac: choose your CD image, type in your produ
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder.
 
-**Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, get a SoundFont (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64) and choose it with **Machine → MIDI instruments → Choose SoundFont…**. It works at once, also for music that is playing. [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details. A DOS game can also have a SoundFont of its own, or a Roland MT-32 or SC-55 if you have their ROM files: [docs/DOS-MIDI.md](docs/DOS-MIDI.md) shows how.
+**Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, choose **Machine → MIDI instruments → Included SoundFont**. It works at once, also for music that is playing. **Choose SoundFont…** takes a file of your own (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64). [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details. A DOS game can also have a SoundFont of its own, or a Roland MT-32 or SC-55 if you have their ROM files: [docs/DOS-MIDI.md](docs/DOS-MIDI.md) shows how.
 
 **Seamless mode.** **View → Seamless** hides the Windows desktop and puts every program in its own window.
 

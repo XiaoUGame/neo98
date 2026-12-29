@@ -14,6 +14,7 @@ repeated note (A, 440 Hz, program 40), which sounds an octave higher with the So
    1 has no choice before that, and takes a file of its own after it.
 3. The restart of the machine keeps the choice; the built-in tones come back
    from the menu and leave no setting behind.
+4. The included SoundFont is a choice of the menu that the settings keep by its name.
 
     build/analysis-venv/bin/python tools/test_soundfont_host.py [--no-build]
 """
@@ -114,7 +115,7 @@ def main():
     settings.write_text(f'# Test\nmachine = {machine}\nscale = 1\nseamless = 0\naudio.soundfont = {gone}\n')
     environment = {'HOME': str(Path.home()), 'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
                    'NEO98_SETTINGS_DIR': str(out / 'settings'), 'NEO98_LOG_DIR': str(out / 'logs'), 'TMPDIR': str(out / 'tmp'),
-                   'NEO98_HOST_INPUT_ONCE': '1', 'NEO98_HOST_DEADLINE': '120'}
+                   'NEO98_INCLUDED_SOUNDFONT': '', 'NEO98_HOST_INPUT_ONCE': '1', 'NEO98_HOST_DEADLINE': '120'}
     checks = []
 
     def run(name, steps):
@@ -148,6 +149,12 @@ def main():
                ('settings.ini names none any more', setting() is None),
                ('the SoundFont of User Bank 1 comes back too, and stays', f'NEO98 HOST extra soundfont {extra}: loaded' in log
                 and setting('soundfont.extra') == str(extra))]
+    environment['NEO98_INCLUDED_SOUNDFONT'] = str(font)
+    log, heard = run('included', ['0:wait=Shell_TrayWnd', '14:menu=soundfont-included', '17.5:menu=describe', '18:menu=quit'])
+    checks += [('the menu chooses the included SoundFont', 'NEO98 HOST soundfont included: loaded' in log and heard == [440, 880]),
+               ('and shows it as an item of its own', 'Included SoundFont (TimGM6mb) [soundfont-included] (enabled)' in log
+                and 'Choose SoundFont … [soundfont]' in log),
+               ('settings.ini keeps its name, not its path', setting() == 'included')]
     for name, okay in checks:
         print(f"{'ok  ' if okay else 'FAIL'} {name}")
     failed = sum(not okay for _, okay in checks)

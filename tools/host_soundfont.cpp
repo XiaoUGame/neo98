@@ -7,6 +7,7 @@
 // old file is gone. TinySoundFont believes the tables of a file; Check reads
 // them first, so a damaged file is refused instead of read out of bounds.
 #include "host_soundfont.h"
+#include "host_settings.h"
 #include "../src/sound.h"
 #include "../src/sound_synth.h"
 #include <cstdio>
@@ -290,6 +291,25 @@ bool Put(tsf *&place, const std::string &path, std::string &error)
 }
 } // namespace
 
-bool Choose(const std::string &path, std::string &error) { return Put(font, path, error); }
+std::string Included()
+{
+    if (const char *other = getenv("NEO98_INCLUDED_SOUNDFONT")) return HostSettings::Exists(other) ? other : std::string();
+    const std::string contents = HostSettings::BundleContents();
+    const std::string prefix = HostSettings::Parent(HostSettings::Parent(HostSettings::Executable()));
+    // The Mac app, the Linux package, a checkout (the program is build/native-app/neo98-host).
+    const std::string folders[] = {contents.empty() ? prefix + "/share/neo98" : contents + "/Resources",
+                                   contents.empty() ? prefix : contents + "/Resources"};
+    for (const auto &folder : folders)
+        if (const std::string path = folder + "/soundfonts/TimGM6mb.sf2"; HostSettings::Exists(path)) return path;
+    return {};
+}
+bool Choose(const std::string &path, std::string &error)
+{
+    if (path != IncludedName) return Put(font, path, error);
+    const std::string included = Included();
+    if (!included.empty()) return Put(font, included, error);
+    error = "This build of Neo98 comes without a SoundFont.";
+    return false;
+}
 bool ChooseExtra(const std::string &path, std::string &error) { return Put(extra_font, path, error); }
 } // namespace HostSoundFont

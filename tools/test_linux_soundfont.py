@@ -7,7 +7,8 @@ octave higher with the SoundFont of tools/soundfont_fixture.py. The sound is rea
 
 1. The settings name a SoundFont that does not exist: the built-in tone, and the setting stays. The menu chooses one
    while the note plays, refuses a file that is none, and settings.ini names the choice.
-2. The next start plays with it; the built-in tones come back from the menu and leave no setting behind.
+2. The next start plays with it; the built-in tones come back from the menu and leave no setting behind. The included
+   SoundFont is a choice of the menu that the settings keep by its name, and one that is missing leaves the tones.
 3. A game machine saves a state while the SoundFont plays. Loaded in the same process, loaded by a new process, and
    loaded with the built-in tones in place of the SoundFont, the music goes on.
 4. An MS-DOS program plays the same notes on the MPU-401 at port 330h: with the SoundFont of the menu, and with the one
@@ -115,9 +116,9 @@ def main():
     settings = out / 'settings.ini'
     checks = []
 
-    def run(name, steps, *arguments, settings_file=None):
+    def run(name, steps, *arguments, settings_file=None, included=''):
         tap, log = out / f'{name}.raw', out / f'{name}.log'
-        env = dict(os.environ, SDL_AUDIODRIVER='dummy', NEO98_CLIPBOARD='private', NEO98_HOST_INPUT_ONCE='1',
+        env = dict(os.environ, NEO98_INCLUDED_SOUNDFONT=str(included), SDL_AUDIODRIVER='dummy', NEO98_CLIPBOARD='private', NEO98_HOST_INPUT_ONCE='1',
                    NEO98_AUDIO_TAP=str(tap), NEO98_HOST_INPUT=';'.join(steps))
         for key in ('SDL_VIDEODRIVER', 'WAYLAND_DISPLAY', 'NEO98_LOG_TO_FILE', 'NEO98_SETTINGS_FILE'):
             env.pop(key, None)
@@ -152,6 +153,15 @@ def main():
         checks += [('the start loads the SoundFont of the settings', f'NEO98 HOST soundfont {font}: loaded' in log),
                    ('back to the built-in tones while it plays', pitches == [880, 440]),
                    ('settings.ini names none any more', not setting())]
+        log, pitches = run('included', ['7:menu=soundfont-included', '11:menu=quit'], *note, settings_file=settings, included=font)
+        checks += [('the menu chooses the included SoundFont', 'NEO98 HOST soundfont included: loaded' in log and pitches == [440, 880]),
+                   ('settings.ini keeps its name, not its path', setting() == 'included')]
+        log, pitches = run('included-start', ['7:menu=quit'], *note, settings_file=settings, included=font)
+        checks.append(('the next start plays with it', pitches == [880]))
+        log, pitches = run('included-gone', ['7:menu=soundfont-included', '10:menu=quit'], *note, settings_file=settings, included=gone)
+        checks += [('a build without one plays the built-in tones', pitches == [440] and
+                    log.count('NEO98 HOST soundfont included: This build of Neo98 comes without a SoundFont.') == 2),
+                   ('and the setting stays', setting() == 'included')]
     if 'state' in selected:
         source = out / 'create.cpp'
         source.write_text(r'''

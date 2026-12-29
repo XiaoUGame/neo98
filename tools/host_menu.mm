@@ -3,6 +3,7 @@
 //
 #include "host_menu.h"
 #include "host_refresh.h"
+#include "host_soundfont.h"
 #include "host_text_mac.h"
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -24,7 +25,7 @@ bool own_application = false;
 std::string panel_answer;
 bool panel_answered = false;
 NSMenuItem *com_items[4], *cdrom_info, *drive_info, *eject_item, *scale_items[2], *fullscreen_item, *reboot_item, *mouse_item, *online_item, *pause_item, *pause_unfocused_item, *state_line, *state_save_item, *state_load_item, *state_list_item, *state_info,
-    *network_info, *soundfont_none_item, *soundfont_item, *extra_soundfont_none_item, *extra_soundfont_item, *listen_item, *wifi_item, *microphone_item, *seamless_item, *seamless_taskbar_item, *seamless_windows_item,
+    *network_info, *soundfont_none_item, *soundfont_included_item, *soundfont_item, *extra_soundfont_none_item, *extra_soundfont_item, *listen_item, *wifi_item, *microphone_item, *seamless_item, *seamless_taskbar_item, *seamless_windows_item,
     *seamless_icons_item, *seamless_dock_item, *wheel_focus_item, *update_item, *update_automatic_item;
 NSMenu *windows_menu, *refresh_menu;
 // The choice and the rate of the monitor the refresh rate menu was built for.
@@ -182,6 +183,8 @@ std::string com_endpoints[4];
         Push(Action::Microphone, microphone_state ? 0 : 1);
     else if ([name isEqualToString:@"soundfont-none"])
         Push(Action::SoundFont);
+    else if ([name isEqualToString:@"soundfont-included"])
+        Push(Action::SoundFont, 0, HostSoundFont::IncludedName);
     else if ([name isEqualToString:@"soundfont"])
     {
         const auto path = Choose(@"Choose a SoundFont (SF2) for MIDI music", true, false);
@@ -585,6 +588,7 @@ bool Install()
         NSMenu *instruments = Submenu(machine, @"MIDI instruments");
         Info(instruments).title = Tr(@"Instruments");
         soundfont_none_item = Item(instruments, @"Built-in tones", @"soundfont-none", nil);
+        soundfont_included_item = Item(instruments, @"Included SoundFont (TimGM6mb)", @"soundfont-included", nil);
         soundfont_item = Item(instruments, @"Choose SoundFont …", @"soundfont", nil);
         [instruments addItem:NSMenuItem.separatorItem];
         Info(instruments).title = Tr(@"Extra sounds for a song (optional)");
@@ -744,8 +748,11 @@ void Update(const State &state)
         }
         const bool soundfont = !state.soundfont.empty();
         soundfont_none_item.state = soundfont ? NSControlStateValueOff : NSControlStateValueOn;
-        soundfont_item.state = soundfont ? NSControlStateValueOn : NSControlStateValueOff;
-        soundfont_item.title = soundfont ? ([NSString stringWithUTF8String:("SoundFont: " + Leaf(state.soundfont) + " …").c_str()] ?: @"SoundFont …")
+        const bool included = state.soundfont == HostSoundFont::IncludedName, chosen = soundfont && !included;
+        soundfont_included_item.hidden = !state.soundfont_included;
+        soundfont_included_item.state = included ? NSControlStateValueOn : NSControlStateValueOff;
+        soundfont_item.state = chosen ? NSControlStateValueOn : NSControlStateValueOff;
+        soundfont_item.title = chosen ? ([NSString stringWithUTF8String:("SoundFont: " + Leaf(state.soundfont) + " …").c_str()] ?: @"SoundFont …")
                                          : Tr(@"Choose SoundFont …");
         // The built-in tones have no banks.
         const bool extra = !state.extra_soundfont.empty();

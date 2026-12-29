@@ -111,6 +111,8 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Instrumentos MIDI",
         @"Built-in tones" :
             @"Tonos integrados",
+        @"Included SoundFont (TimGM6mb)" :
+            @"SoundFont incluido (TimGM6mb)",
         @"Choose SoundFont …" :
             @"Elegir SoundFont…",
         @"Choose a SoundFont (SF2) for MIDI music" :
