@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 namespace LinuxSetup
@@ -156,6 +157,26 @@ inline bool FirstRun(int argc, char **argv)
         gtk_text_view_scroll_mark_onscreen(GTK_TEXT_VIEW(text), gtk_text_buffer_get_insert(buffer));
         printf("%s", message.c_str()); fflush(stdout);
     };
+    // The output of setup, line by line: "progress: 42" moves the bar ("progress: none": the setup goes on in a QEMU
+    // machine, and nobody knows how far it is), a "setup: ..." line names the step in it, and all but the first go into the log.
+    int percent = -1; std::string step, rest;
+    auto show = [&] {
+        std::string label = step; if (percent >= 0) label += (label.empty() ? "" : " – ") + std::to_string(percent) + " %";
+        gtk_progress_bar_set_show_text(GTK_PROGRESS_BAR(progress), !label.empty()); gtk_progress_bar_set_text(GTK_PROGRESS_BAR(progress), label.c_str());
+        if (percent >= 0) gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), percent / 100.0);
+    };
+    auto receive = [&](const std::string &bytes) {
+        rest += bytes; std::string log;
+        for (size_t end; (end = rest.find('\n')) != std::string::npos; rest.erase(0, end + 1))
+        {
+            const std::string line = rest.substr(0, end);
+            if (!line.compare(0, 10, "progress: ")) { percent = isdigit((unsigned char)line[10]) ? atoi(line.c_str() + 10) : -1; printf("%s\n", line.c_str()); continue; }
+            if (!line.compare(0, 7, "setup: ") && line.compare(0, 13, "setup: ERROR:")) { step = line.substr(7); if (!step.empty()) step[0] = char(toupper((unsigned char)step[0])); }
+            log += line + "\n";
+        }
+        if (!log.empty()) append(log);
+        show();
+    };
     bool success = false; std::string chosen;
     while (true)
     {
@@ -200,15 +221,17 @@ inline bool FirstRun(int argc, char **argv)
                 if (frame) { gtk_image_set_from_pixbuf(GTK_IMAGE(preview), frame); g_object_unref(frame); }
                 next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
             }
-            LinuxGtk::Pump(); gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress));
+            LinuxGtk::Pump(); if (percent < 0) gtk_progress_bar_pulse(GTK_PROGRESS_BAR(progress));
             if (response && !cancelled) { cancelled = true; kill(pid, SIGTERM); killed = std::chrono::steady_clock::now(); }
             if (cancelled && std::chrono::steady_clock::now() - killed > std::chrono::seconds(5)) kill(pid, SIGKILL);
-            for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) append(std::string(bytes, count)); }
+            for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) receive(std::string(bytes, count)); }
             const pid_t waited = waitpid(pid, &result, WNOHANG);
             child_done = waited == pid || (waited < 0 && errno != EINTR);
             if (!child_done) g_usleep(20000);
         }
-        for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) append(std::string(bytes, count)); close(fd); }
+        for (int fd : {output, errors}) { char bytes[4096]; ssize_t count; while ((count = read(fd, bytes, sizeof bytes)) > 0) receive(std::string(bytes, count)); close(fd); }
+        if (!rest.empty()) receive("\n");
+        percent = -1; step.clear(); show(); gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), 0);
         g_spawn_close_pid(pid);
         gtk_image_clear(GTK_IMAGE(preview));
         unlink(preview_path.c_str()); unlink((preview_path + ".tmp").c_str());

@@ -369,6 +369,8 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Usa un ISO, ZIP o 7z de Windows 98 SE completo en español, inglés o alemán. Si es de un PC antiguo, elige la copia de su unidad C: en «Usar instalación existente…».",
         @"Neo98 copies the installation. The original stays as it is." :
             @"Neo98 copia la instalación. El original no cambia.",
+        @"This usually takes 2 to 4 minutes." :
+            @"Suele tardar de 2 a 4 minutos.",
         @"Windows Setup will restart several times." :
             @"El instalador de Windows se reiniciará varias veces.",
         @"Windows 98 SE image, choose a file or drop it here:" :
@@ -451,6 +453,26 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Cancelando…",
         @"checking the ISO" :
             @"comprobando el ISO",
+        @"unpacking the CD" :
+            @"descomprimiendo el CD",
+        @"copying the Windows files" :
+            @"copiando los archivos de Windows",
+        @"checking the product key" :
+            @"comprobando la clave del producto",
+        @"preparing the devices" :
+            @"preparando los dispositivos",
+        @"installing Windows 98" :
+            @"instalando Windows 98",
+        @"installing the devices" :
+            @"instalando los dispositivos",
+        @"preparing Windows' first start" :
+            @"preparando el primer inicio de Windows",
+        @"finishing drive C:" :
+            @"terminando la unidad C:",
+        @"Windows 98 installed" :
+            @"Windows 98 instalado",
+        @"%@; installing in a QEMU machine" :
+            @"%@; se instala en una máquina QEMU",
         @"preparing the installation disk" :
             @"preparando el disco de instalación",
         @"starting headless Windows 98 installation" :

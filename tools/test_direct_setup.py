@@ -63,6 +63,42 @@ class DirectSetupTest(unittest.TestCase):
             self.assertEqual(str(result), 'QEMU setup')
             direct.assert_called_once(); finish.assert_not_called(); qemu.assert_called_once()
 
+    def percent(self, shown=True):
+        """A Progress on a clock of its own and what it prints."""
+        clock, out = [0.0], io.StringIO()
+        for patched in (patch.object(direct_setup.time, 'monotonic', lambda: clock[0]), patch.object(sys, 'stdout', out),
+                        patch.object(direct_setup.threading, 'Thread')):
+            patched.start(); self.addCleanup(patched.stop)
+        return direct_setup.Progress(shown), clock, lambda: out.getvalue().splitlines()
+
+    def test_percentage_counts_what_the_program_has_done(self):
+        progress, clock, lines = self.percent()
+        with tempfile.TemporaryDirectory() as temporary:
+            ini = Path(temporary) / 'NEOSEC.INI'
+            progress.step(10, 60, 'installing', (ini, lambda text: int(text.split('=')[1]), lambda: 100), 50)
+            progress.tick(); clock[0] = 15; progress.tick()       # the program has not written its file yet: a little by time
+            self.assertEqual(lines(), ['setup: installing', 'progress: 10', 'progress: 15'])
+            for done in ('last=25', 'last=', 'last=50', 'last=50', 'last=20'):
+                clock[0] += 10; ini.write_text(done); progress.tick()
+            self.assertEqual(lines(), ['setup: installing', 'progress: 10', 'progress: 15', 'progress: 20', 'progress: 30'])   # never back
+            ini.write_text('last=100'); progress.tick()
+            self.assertEqual(lines()[-1], 'progress: 50')         # the rest of the step goes by time
+            for _ in range(1000): clock[0] += 1; progress.tick()
+            self.assertEqual(lines()[-1], 'progress: 59')
+            progress.step(100, 100, 'done')
+            self.assertEqual(lines()[-2:], ['setup: done', 'progress: 100'])
+
+    def test_percentage_goes_by_the_speed_of_the_computer(self):
+        progress, clock, lines = self.percent()
+        progress.step(0, 20, 'first'); clock[0] = 60              # 3 s for one percent
+        progress.step(20, 40, 'second'); clock[0] += 30; progress.tick()
+        self.assertEqual(lines()[-1], 'progress: 30')
+
+    def test_no_percentage_in_a_terminal(self):
+        progress, clock, lines = self.percent(shown=False)
+        progress.step(0, 50, 'first'); clock[0] = 5; progress.tick(); progress.close()
+        self.assertEqual(lines(), ['setup: first'])
+
     def test_time_zone_job_in_the_language_of_the_cd(self):
         sys.path.insert(0, str(direct_setup.SCRIPTS))
         import install

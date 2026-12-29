@@ -1014,7 +1014,7 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
             use_toolkit()
             product_key = read_product_key(product_key)
             try:
-                accepted = direct_setup.install(iso, folder, work_root, product_key, pinned)
+                accepted = direct_setup.install(iso, folder, work_root, product_key, pinned, percent=user)
             except RuntimeError as error:   # what it made is gone; the setup in QEMU begins with nothing of it
                 reason = str(error)
             else:
@@ -1023,6 +1023,8 @@ def _setup_iso(iso=None, timeout=7200, reset=False, folder=None, work_root=None,
                 finish_folder(folder, pinned, win98_c.journal(folder), user, iso)
                 print(f"Windows 98 ready: drive C: is {folder}", flush=True)
                 return 0
+        if user:
+            print("progress: none", flush=True)   # the setup windows: from here on nobody knows how far it is
         print(f"setup: {reason}; installing in a QEMU machine", flush=True)
     require_commands()
     bootstrap = False
