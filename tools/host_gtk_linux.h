@@ -6,6 +6,7 @@
 #include <tuple>
 #include "host_menu.h"
 #include "host_refresh.h"
+#include "host_send_key.h"
 #include "host_soundfont.h"
 #include "../src/neo98_oem_logo.h"
 #include <SDL.h>
@@ -373,6 +374,9 @@ inline GtkWidget *MenuBar()
     Item(menu, "_Restart", "reboot");
     Item(menu, "Restart in safe _mode", "reboot-safe");
     Item(menu, "Send Ctrl+Alt+Delete", "ctrl-alt-delete");
+    GtkWidget *send = Submenu(menu, "Send _key");
+    for (const auto &key : HostSendKey::keys)
+        Item(send, key.title, key.action);
     Item(menu, "_Release mouse", "mouse-release");
     Item(menu, "Mouse wheel follows _focus", "wheel-focus", true);
     Item(menu, "_Microphone in Windows", "microphone", true);

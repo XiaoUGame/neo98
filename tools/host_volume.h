@@ -25,6 +25,7 @@
 #include "legacy_data.h"
 #include "../src/volume.h"
 #include "../src/system_tree.h"
+#include "host_cd_disc.h"
 #include "host_cd_image.h"
 #include "../src/win98_short_alias.h"
 #include <algorithm>
@@ -2724,12 +2725,15 @@ inline bool Mount(const Options &options, const char *default_root = nullptr)
             return false;
         Volume::Mount(extra.letter, &drives[next++], extra.cdrom ? Volume::Cdrom : Volume::Fixed,
                       writable);
+        // The music of a CD in a real drive (tools/host_cd_disc.h).
+        if (extra.cdrom)
+            HostCdDisc::Insert(extra.letter, path);
     }
     return true;
 }
-// Whether a DOS session can open this CD-ROM itself: a folder or an ISO
-// image. The tracks of a CUE sheet or an NRG image are only for the Windows
-// side.
+// Whether a DOS session can have this CD-ROM: a folder or an image. The core
+// opens a folder and an ISO image itself; of a CUE sheet or an NRG image the
+// host reads the tracks for it (DosTracks, HostDosVm::Drive::tracks).
 inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Detect)
 {
     struct stat info;
@@ -2739,6 +2743,13 @@ inline bool DosCdrom(const std::string &source, CdFormat format = CdFormat::Dete
     if (format == CdFormat::Detect)
         format = S_ISDIR(info.st_mode) ? CdFormat::Folder : DiscFormat(source);
     if (format == CdFormat::Folder) return S_ISDIR(info.st_mode);
-    return format == CdFormat::Iso && S_ISREG(info.st_mode);
+    return S_ISREG(info.st_mode);
+}
+inline bool DosTracks(CdFormat format) { return format == CdFormat::Cue || format == CdFormat::Nrg; }
+// The same for a selected path; a folder is one whatever its name ends with.
+inline bool DosTracks(const std::string &source)
+{
+    struct stat info;
+    return !stat(source.c_str(), &info) && S_ISREG(info.st_mode) && DosTracks(DiscFormat(source));
 }
 } // namespace HostVolume
