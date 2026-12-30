@@ -82,7 +82,10 @@ bool Image::Parse(const void *file, Size size)
     }
     if (directories > 2) {
         resources = U32At(bytes + directory + 16); resource_size = U32At(bytes + directory + 20);
-        if (!Fits(resources, resource_size, image_size)) return false;
+        // Windows never compares the size with the image, and the linker of
+        // Visual Basic 6's MRT7FRA.DLL wrote 103750h into an image of 86000h.
+        if (!Fits(resources, 0, image_size)) return false;
+        if (resource_size > image_size - resources) resource_size = image_size - resources;
     }
     relocations = relocation_size = tls = tls_size = 0;
     if (directories > 5) {
