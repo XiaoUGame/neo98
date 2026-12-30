@@ -46,6 +46,9 @@ struct Disc
         Missing // no such sector, or not in this form
     };
     virtual Sector ReadSector(U, bool /*raw*/, unsigned char * /*out*/) { return Sector::Missing; }
+    // False while a real drive still has to read this sector: the player waits
+    // for it in silence. Runs on the audio thread.
+    virtual bool Ready(U) { return true; }
 };
 // The disc of a drive letter, or none. A drive without a disc of its own (a
 // mounted directory) is a data disc with no audio.
