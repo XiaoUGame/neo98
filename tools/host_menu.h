@@ -44,6 +44,7 @@ enum class Action
     Preferences,  // NEO98 > Settings...
     MouseRelease, // Machine > Release mouse (Ctrl+Option)
     CtrlAltDelete, // Machine > Send Ctrl+Alt+Delete
+    SendKey,      // Machine > Send key; value is the number of the key in tools/host_send_key.h
     Minimize,     // Window > Minimize (Cmd+M)
     Pause, // Machine > Pause (Cmd+Shift+P): stops the whole machine and lets it go on
     PauseUnfocused, // Machine > Pause when Neo98 loses focus

@@ -3,6 +3,7 @@
 // served by the host between guest pumps.
 #pragma once
 #include "host_menu.h"
+#include "host_send_key.h"
 #include "host_refresh.h"
 #include "host_soundfont.h"
 #include "host_gtk_linux.h"
@@ -79,6 +80,7 @@ inline bool Perform(const char *name, const char *path)
     else if (action == "update") request.action = Action::Update;
     else if (action == "update-automatic") { request.action = Action::UpdateAutomatic; request.value = !linux_state.update_automatic; }
     else if (action == "ctrl-alt-delete") request.action = Action::CtrlAltDelete;
+    else if (HostSendKey::Find(action.c_str()) >= 0) { request.action = Action::SendKey; request.value = HostSendKey::Find(action.c_str()); }
     else if (action == "seamless") request.action = Action::Seamless;
     else if (action == "seamless-taskbar") request.action = Action::SeamlessTaskbar;
     else if (action == "seamless-windows") request.action = Action::SeamlessWindows;
@@ -102,6 +104,7 @@ inline std::string Describe()
 {
     return "File/open\nFile/quit\nEdit/cut\nEdit/copy\nEdit/paste\n"
            "Machine/pause\nMachine/pause-unfocused\nMachine/reboot\nMachine/reboot-safe\nMachine/report\nMachine/ctrl-alt-delete\n"
+           "Machine/send-ctrl-break\nMachine/send-pause\nMachine/send-insert\nMachine/send-scroll-lock\nMachine/send-f11\nMachine/send-f12\n"
            "Machine/state-save\nMachine/state-load\nMachine/states\n"
            "File/dos-settings\n"
            "Machine/mouse-release\nMachine/wheel-focus\nMachine/microphone\nMachine/soundfont-none\nMachine/soundfont-included\nMachine/soundfont\nMachine/extra-soundfont-none\nMachine/extra-soundfont\nView/seamless\nView/seamless-taskbar\n"

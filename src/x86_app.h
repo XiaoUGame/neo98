@@ -46,6 +46,8 @@ namespace Win98MessageBox {struct Parameters;struct Buttons;}
 namespace Sound {struct Format;}
 namespace DosVm
 {
+struct ConsoleScreen;
+struct WindowsLaunch;
 struct ClipboardCall;
 struct Frame;
 struct Launch;
@@ -475,11 +477,17 @@ private:
     bool ReadsInput(unsigned thread_id, unsigned since);
     bool InputUnread();
     bool InputForStoppedThread(const User::InputPacket &);
-    int NextInput();
-    bool InputPending() { return NextInput() >= 0; }
+    // For the thread with this id, or 0 for the one that runs.
+    int NextInput(unsigned thread = 0);
+    bool InputPending(unsigned thread = 0) { return NextInput(thread) >= 0; }
     unsigned HeldInputStatus(unsigned index, bool observe, unsigned mask);
-    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum);
+    int MatchingInput(unsigned hwnd, unsigned minimum, unsigned maximum, unsigned thread = 0);
     void RoutePacket(unsigned offset);
+    // The press, release or key a thread routes at the moment: the thread, the
+    // time it began, and the number of the delivery (InputBeingRouted).
+    struct Routing { unsigned thread = 0, since = 0, delivery = 0; } routing;
+    bool RoutingOpen();
+    bool InputBeingRouted(unsigned thread = 0);
     unsigned InputThread();
     unsigned input_thread = 0;
     void MouseFocus(unsigned hwnd, bool focus = true);
@@ -2172,7 +2180,9 @@ private:
     // thread runs RunDosVm natively and owns the `tty` window. src/x86_dos_vm.cpp.
     struct DosVmState;
     DosVmState *dos_vm = nullptr;
-    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *);
+    bool StartDosVm(const unsigned char *, unsigned, const char *, const char *, bool windows_console = false);
+    bool StartsConsoleWindow(const void *image, unsigned length) const;
+    static unsigned child_creation_flags; // dwCreationFlags of the CreateProcess that starts one
     void RunDosVm();
     bool DosVmCreateWindow();
     void DosVmFrame(const DosVm::Frame &);
@@ -2237,7 +2247,14 @@ private:
     void DosVmPaste();
     void DosVmClipboardCall(DosVm::ClipboardCall &call);
     bool DosVmWindowsPath(const char *dos, char (&out)[260]);
-    void DosVmRunWindowsProgram(const char *program, const char *arguments, const char *directory, bool wait);
+    void DosVmRunWindowsProgram(const DosVm::WindowsLaunch &launch);
+    // The console of the console program DOS waits for (struct DosConsole).
+    bool DosConsoleOpen(const DosVm::WindowsLaunch &launch, unsigned rows, unsigned (&handles)[3]);
+    void DosConsoleShow();
+    bool DosConsoleKey(unsigned vk, unsigned lp, bool down);
+    bool DosConsolePaste(const char *text);
+    void DosConsoleEnd(unsigned code);
+    void DosConsoleDrop(bool terminate);
     void DosVmTitle();
     void DosVmExit(unsigned code);
     void DosVmKeepPlace();
@@ -3957,6 +3974,15 @@ private:
     unsigned ConsoleApi(ApiName, const unsigned *);
     bool ConsoleReady() const;
     void ConsoleKey(unsigned,unsigned,bool,unsigned,bool);
+    bool OpenConsoleScreen(const DosVm::ConsoleScreen &from, const char *title);
+    void ConsoleScreenNow(DosVm::ConsoleScreen &out, char *title, unsigned capacity) const;
+    bool TakeConsoleKey(unsigned &key, unsigned &scan, bool &extended, bool &down);
+    unsigned ConsoleKeyRoom() const;
+    bool ConsoleProcessesInput() const; // ENABLE_PROCESSED_INPUT
+    void ConsoleControlAll(unsigned event, bool terminate);
+    void ConsoleControl(unsigned event);
+    static constexpr unsigned ConsoleControlThread = 0x71000f60;
+    void RunConsoleControlThread();
     void FreeConsoleState();
     unsigned ProcessDwordApi(const unsigned *);
     // KERNEL32 ordinal-only exports 61..122.
