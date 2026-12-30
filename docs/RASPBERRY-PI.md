@@ -1,6 +1,6 @@
 # Neo98 on a Raspberry Pi
 
-Experimental. Neo98 builds from source on a Raspberry Pi 4 or 5 with the
+Neo98 builds from source on a Raspberry Pi 4 or 5 with the
 **64-bit** Raspberry Pi OS. The target is called `linux-arm64`; other ARM64
 computers with Linux can use it too.
 
