@@ -586,6 +586,12 @@ unsigned BitmapApi(ApiName name, const unsigned *a, BitmapIO &io)
         result = 0;
     }
     bitmap_store.io = nullptr;
+    // A color bitmap in the format of a palettized display is one of its
+    // device bitmaps, however it was made: COMCTL32 copies a toolbar strip into
+    // one of CreateBitmapIndirect and makes the mask of the pictures from it.
+    if (create && result && display_depth <= 8)
+        if (const auto *made = Find(result, BitmapObject); made && made->bitmap.depth > 1 && made->bitmap.depth == display_depth)
+            AttachDisplayColors(result);
     return result;
 }
 
