@@ -2580,6 +2580,7 @@ private:
     // signature behind the records of EnumFontFamilies.
     bool win16_font_extended = false;
     unsigned Win16HookCallback(unsigned procedure, unsigned code, unsigned wparam, unsigned lparam);
+    unsigned Win16NextHook(unsigned hook, unsigned code, unsigned wparam, unsigned lparam);
     unsigned Win16Far(unsigned flat);
     void Win16NoteFarAlias(unsigned flat, unsigned far_pointer);
     unsigned Win16RememberFar(unsigned far_pointer);
@@ -2786,14 +2787,17 @@ private:
                              unsigned owner, unsigned procedure, unsigned parameter, bool modal);
     unsigned Win16DialogIndirect(unsigned instance, unsigned address, unsigned size, unsigned owner,
                                  unsigned procedure, unsigned parameter, bool modal);
-    bool Win16EnterLibrary(Win16Module &);
-    bool Win16LibraryEntryPoint(Win16Module &);
+    // With `refused`, a library that answers 0 sets it and ends only the
+    // LoadLibrary that asked for it, not the program.
+    bool Win16EnterLibrary(Win16Module &, bool *refused);
+    bool Win16LibraryEntryPoint(Win16Module &, bool *refused);
+    bool Win16LibraryRefused(const char *text, bool *refused);
     // FreeLibrary: KRNL386, the WEP call and the removal of
     // DelModule.
     bool Win16FreeLibrary(unsigned word);
     bool Win16CallExit(Win16Module &);
     Win16Module *Win16NextLibrary(Win16Module &, bool *seen);
-    bool Win16EnterLibraries(Win16Module &);
+    bool Win16EnterLibraries(Win16Module &, bool *refused = nullptr);
     bool Win16EnterLibraries();
 
   public:
@@ -2897,7 +2901,7 @@ private:
     bool Win16SlThunk(const Win16Frame &frame, unsigned &result, unsigned &words);
     unsigned Win16HostedProcedure(unsigned module, unsigned ordinal);
     unsigned Win16HostedLoad(const char *path);
-    void Win16HostedUnwind(unsigned first);
+    void Win16UnwindLibraries(unsigned first);
     bool Win16HostedModule(unsigned handle);
     unsigned Win16HostedOrdinal(unsigned handle, const char *name);
     unsigned Win16HostedInstance(unsigned module);
