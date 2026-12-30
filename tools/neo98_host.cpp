@@ -4811,7 +4811,8 @@ int main(int real_argc, char **real_argv)
             case HostMenu::Action::InsertCdrom: {
                 // A folder, NRG or CUE sheet goes to the drive as it is; any other
                 // file is a disk image for hdiutil, and its mount point becomes
-                // the drive.
+                // the drive. An ISO file macOS does not mount goes to the drive as
+                // it is too, as at a start with that disc (issue #146).
                 struct stat info = {};
                 if (stat(request.path.c_str(), &info) != 0) {
                     printf("NEO98 HOST cdrom %s: not found\n", request.path.c_str());
@@ -4825,14 +4826,21 @@ int main(int real_argc, char **real_argv)
                 bool owned_mount = false;
                 if (!S_ISDIR(info.st_mode) && !native) {
                     std::string error;
-                    if (!HostMenu::Attach(request.path.c_str(), mounted, owned_mount, error)) {
+                    if (HostMenu::Attach(request.path.c_str(), mounted, owned_mount, error)) {
+                        printf("NEO98 HOST hdiutil %s %s -> %s\n", owned_mount ? "attach" : "reuse", request.path.c_str(), mounted.c_str());
+                        drive = mounted;
+                    } else {
                         printf("NEO98 HOST hdiutil attach %s failed: %s\n", request.path.c_str(), error.c_str());
+                        HostCdImage::Image probe;
+                        std::string unread;
+                        const bool readable = HostCdImage::IsImage(drive) && probe.Open(drive.c_str(), unread);
+                        if (!unread.empty()) printf("NEO98 HOST cdrom %s: %s\n", drive.c_str(), unread.c_str());
                         fflush(stdout);
-                        HostMenu::Notice("Could not mount CD-ROM", ("The CD was not changed.\n\n" + error).c_str());
-                        break;
+                        if (!readable) {
+                            HostMenu::Notice("Could not mount CD-ROM", ("The CD was not changed.\n\n" + error).c_str());
+                            break;
+                        }
                     }
-                    printf("NEO98 HOST hdiutil %s %s -> %s\n", owned_mount ? "attach" : "reuse", request.path.c_str(), mounted.c_str());
-                    drive = mounted;
                 }
                 // The same image again answers the mount point it already has.
                 const char *previous = getenv(AttachedEnv);

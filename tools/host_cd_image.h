@@ -69,7 +69,7 @@ class Image final : public Volume::Backend, public CdAudio::Disc
                 return false;
         }
         else
-            tracks.push_back({1, false, 0, 0, 0, 0, 2048});
+            tracks.push_back({1, false, 0, 0, 0, 0, Raw(0) ? 2352u : 2048u});
         if (!Place(error))
             return false;
         if (!ReadVolume())
@@ -286,6 +286,14 @@ class Image final : public Volume::Backend, public CdAudio::Disc
         file.bytes = end < 0 ? 0 : (unsigned long long)end;
         files.push_back(file);
         return true;
+    }
+    // Whether a file starts with the sync pattern of a whole CD sector: an ISO
+    // file can hold the sectors as the disc has them, 2352 bytes each.
+    bool Raw(U file) const
+    {
+        unsigned char sync[12];
+        return pread(files[file].handle, sync, sizeof sync, 0) == ssize_t(sizeof sync) &&
+               !memcmp(sync, "\0\xff\xff\xff\xff\xff\xff\xff\xff\xff\xff\0", sizeof sync);
     }
     // Nero stores big-endian byte ranges in a chunk list after the disc.
     // NERO and NER5 point to that list with 32 and 64 bits respectively.

@@ -6,7 +6,8 @@ A raw image holds the checksum (EDC) of every data sector. A sector whose data
 does not match it could not be read on the original disc, and the drive says
 so; SafeDisc accepts a disc only with those errors. Checksums of zero (an
 image made without them) count as good, and a disc without the file every disc
-with SafeDisc has, 00000001.TMP, is not checked at all.
+with SafeDisc has, 00000001.TMP, is not checked at all. An ISO file with whole
+sectors, a BIN under another name, is read like the BIN.
 
 First the image reader alone (tools/test_host_cd_bad_sectors.cpp), then a
 16-bit program that sends READ LONG to the CD-ROM driver
@@ -82,7 +83,9 @@ def main():
     unit = out / 'unit'
     subprocess.run(['c++', '-std=c++20', '-Isrc', '-Itools', 'tools/test_host_cd_bad_sectors.cpp', '-o', str(unit)],
                    cwd=ROOT, check=True)
-    subprocess.run([str(unit), str(cue), folder, str(good), str(bad), str(zero), str(plain)], check=True)
+    raw_iso = out / 'RAW.ISO'
+    shutil.copyfile(plain.with_suffix('.BIN'), raw_iso)
+    subprocess.run([str(unit), str(cue), folder, str(good), str(bad), str(zero), str(plain), str(raw_iso)], check=True)
 
     drive = out / 'c'
     subprocess.run(['cp', *(['-c'] if sys.platform == 'darwin' else ['--reflink=auto']), '-R',
