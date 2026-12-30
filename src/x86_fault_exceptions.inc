@@ -180,6 +180,8 @@ bool Application::GuestFault(unsigned code)
         return DispatchGuestException(raised, raised == 0x80000004u ? 1u : 3u, 0, 0, 0, nullptr);
     }
     pending_exception = {};
+    if ((code == CpuError::InvalidInstruction || code == CpuError::Exception) && Ring0Instruction())
+        return true;
     // An opcode the processor does not know is trap 6, the "invalid
     // instruction" of Win98's error box (EXCEPTION_ILLEGAL_INSTRUCTION). Only
     // where a runner provides that box (src/x86_fault_box.inc); elsewhere the

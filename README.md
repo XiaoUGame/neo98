@@ -87,7 +87,7 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 
 **Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:, also one on a file server you are connected to in Finder. [docs/NETWORK-AND-FILES.md](docs/NETWORK-AND-FILES.md) says more about files and about what works over the network.
 
-**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. On a Mac, the music tracks of a CD in a real drive play as well.
+**CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. A game with SafeDisc copy protection needs a BIN/CUE image of its original disc ([docs/COPY-PROTECTION.md](docs/COPY-PROTECTION.md)). On a Mac, the music tracks of a CD in a real drive play as well.
 
 **Music.** Games and MIDI files play their music with simple built-in tones. For real instruments, choose **Machine → MIDI instruments → Included SoundFont**. It works at once, also for music that is playing. **Choose SoundFont…** takes a file of your own (an `.sf2` file, such as the ones for the Sound Blaster AWE32 and AWE64). [docs/MIDI-SOUNDFONTS.md](docs/MIDI-SOUNDFONTS.md) has the details. A DOS game can also have a SoundFont of its own, or a Roland MT-32 or SC-55 if you have their ROM files: [docs/DOS-MIDI.md](docs/DOS-MIDI.md) shows how.
 
