@@ -3,6 +3,7 @@
 #define private public
 #include "../src/x86_app.h"
 #undef private
+#include "../src/render_profile.h"
 #include "../src/usb_keys.h"
 #include "host_audio.h"
 #include "host_clipboard_linux.h"
@@ -284,7 +285,7 @@ static std::string NormalMachine(int argc, char **argv)
     return LinuxHost::MachineFolder();
 }
 
-int main(int argc, char **argv)
+static int RunHost(int argc, char **argv)
 {
     if (const int code = HostUpdate::Command(argc, argv, HostMachineState::Engines()); code >= 0) return code;
     // The game machines and their states from the command line, as on
@@ -517,7 +518,7 @@ int main(int argc, char **argv)
     int width, height;
     User::PixelsSize(width, height);
     std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window(
-        SDL_CreateWindow("Neo98 Linux x64 | Ctrl+Shift+M: Machine", SDL_WINDOWPOS_CENTERED,
+        SDL_CreateWindow("Neo98 " NEO98_LINUX_SHORT " | Ctrl+Shift+M: Machine", SDL_WINDOWPOS_CENTERED,
                          SDL_WINDOWPOS_CENTERED, width * options.scale, height * options.scale,
                          SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI),
         SDL_DestroyWindow);
@@ -761,6 +762,8 @@ int main(int argc, char **argv)
     }
     std::unique_ptr<HostCdImage::Image> cd;
     std::vector<std::unique_ptr<HostVolume::Drive>> clipboard_drives;
+    // Windows ends before the disc and the drives above go: it closes files on them.
+    struct DrivesEnd { LinuxHost::Session &session; ~DrivesEnd() { session.Stop(); } } drives_end{session};
     std::string added_drive_d;
     std::map<char, std::string> changed_cdroms;
     std::map<char, std::string> roots{{'C', mounted.drive_c ? mounted.drive_c : HostVolume::DefaultDriveC()}};
@@ -2702,4 +2705,20 @@ int main(int argc, char **argv)
     // program returned or where it stopped (a fault box ends a program with
     // the code of the fault). The exit line above says which.
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const int code = RunHost(argc, argv);
+    // As on macOS: GTK, Pango and GLib keep threads of their own to the end,
+    // and a DOS machine may keep its own. The destructors of the static
+    // objects and of the libraries would take away what those still use.
+    // Leave without them. LinuxHost::Session::Stop has written the files; the
+    // registry is written here, as the handler of RegistryFile did at exit.
+    // The helper processes end with this one (PR_SET_PDEATHSIG,
+    // tools/host_native_cpu.cpp).
+    Registry::Flush();
+    if (RenderProfile::Enabled()) RenderProfile::Counters().Report();
+    fflush(nullptr);
+    _exit(code);
 }

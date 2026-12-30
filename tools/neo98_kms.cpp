@@ -294,7 +294,7 @@ int main(int argc, char **argv)
         if (areas.empty() || !compositor.Serial()) { picture.clear(); picture_w = picture_h = picture_serial = 0; }
         else video.Latest([&](const uint32_t *p, unsigned w, unsigned h) { picture.assign(p, p + size_t(w) * h); picture_w = w; picture_h = h; }, picture_serial);
         if (!areas.empty() && test_fullscreen) std::fill(frame.pixels, frame.pixels + size_t(frame.stride) * frame.height, HM_VIDEO_KEY);
-        else HostKms::Draw(frame, pixels, placement);
+        else HostKms::Draw(frame, pixels, placement, !areas.empty());
         for (const auto &a : areas)
         {
             const HostKms::Box box = a.fill ? HostKms::Box{0, 0, int(frame.width), int(frame.height)}
@@ -332,10 +332,16 @@ int main(int argc, char **argv)
         compositor.Dispatch();
         if (getenv("NEO98_KMS_LOOP_STATS"))
         {
-            static unsigned loops = 0; static auto second = std::chrono::steady_clock::now();
+            static unsigned loops = 0, presents = session.app->HalPresents();
+            static auto second = std::chrono::steady_clock::now();
             ++loops;
             if (std::chrono::steady_clock::now() - second >= std::chrono::seconds(1))
-            { fprintf(stderr, "NEO98 KMS loops=%u\n", loops); loops = 0; second = std::chrono::steady_clock::now(); }
+            {
+                // Pictures a Direct3D or DirectDraw program finished in that second.
+                const unsigned now = session.app->HalPresents();
+                fprintf(stderr, "NEO98 KMS loops=%u presents=%u\n", loops, now - presents);
+                loops = 0; presents = now; second = std::chrono::steady_clock::now();
+            }
         }
         hardware.Pump(*session.app, true);
 #ifdef NEO98_WITH_HOST_MEDIA
