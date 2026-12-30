@@ -113,8 +113,29 @@ class Vulkan final : public Gpu::Backend
         std::vector<unsigned short> written;
     } full_pictures[4];
     unsigned long long full_serial = 0;
-    std::vector<Buffer> draws, uploads;
-    size_t draw_at = 0, upload_at = 0;
+    // What the draws of a batch hand to the GPU, one after the other in a few
+    // large buffers. The next batch fills them from the start again.
+    struct Arena
+    {
+        std::vector<Buffer> blocks;
+        size_t at = 0;                  // the block being filled
+        VkDeviceSize used = 0;          // the bytes of it that are taken
+        VkDeviceSize taken = 0;         // the bytes of this batch in all blocks
+        VkBufferUsageFlags usage = 0;
+    };
+    struct Slice
+    {
+        VkBuffer buffer = VK_NULL_HANDLE;
+        VkDeviceSize offset = 0;
+        void *mapped = nullptr;
+        explicit operator bool() const { return mapped != nullptr; }
+    };
+    static constexpr VkDeviceSize ArenaBlock = 4u << 20;     // the smallest block
+    static constexpr VkDeviceSize ArenaKeep = 32u << 20;     // kept for the next batch in any case
+    static constexpr VkDeviceSize BatchBytes = 128u << 20;   // a batch with more is submitted
+    Arena draws{{}, 0, 0, 0, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT};
+    Arena uploads{{}, 0, 0, 0, VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT};
+    VkDeviceSize arena_bytes = 0, arena_peak = 0;
     static constexpr unsigned FixedConstants = 70;
     std::map<std::array<unsigned, 29 + FixedConstants>, VkPipeline> pipelines;
     std::map<std::array<unsigned, 9>, VkSampler> samplers;
@@ -273,16 +294,60 @@ class Vulkan final : public Gpu::Backend
                Good(vkBindBufferMemory(device, b.buffer, b.memory, 0), "buffer bind") &&
                Good(vkMapMemory(device, b.memory, 0, VK_WHOLE_SIZE, 0, &b.mapped), "buffer map");
     }
-    Buffer *Acquire(std::vector<Buffer> &list, size_t &at, VkDeviceSize bytes, VkBufferUsageFlags usage)
+    Slice Acquire(Arena &arena, VkDeviceSize bytes)
     {
-        if (&list == &uploads)
-            usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
-        if (&list == &draws)
-            usage |= VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-        if (at == list.size())
-            list.emplace_back();
-        auto &b = list[at++];
-        return MakeBuffer(b, bytes, usage) ? &b : nullptr;
+        // Enough for vertices, indices, uniform buffers and copies to images.
+        const VkDeviceSize align = std::max({VkDeviceSize(16), properties.limits.minUniformBufferOffsetAlignment,
+                                             properties.limits.optimalBufferCopyOffsetAlignment});
+        VkDeviceSize offset = (arena.used + align - 1) / align * align;
+        if (arena.at >= arena.blocks.size() || offset > arena.blocks[arena.at].capacity ||
+            bytes > arena.blocks[arena.at].capacity - offset)
+        {
+            const size_t next = arena.blocks.empty() ? 0 : arena.at + 1;
+            size_t found = next;
+            while (found < arena.blocks.size() && arena.blocks[found].capacity < bytes)
+                ++found;
+            if (found == arena.blocks.size())
+            {
+                Buffer made;
+                if (!MakeBuffer(made, std::max(bytes, ArenaBlock), arena.usage))
+                {
+                    Drop(made);
+                    return {};
+                }
+                arena_bytes += made.capacity;
+                arena_peak = std::max(arena_peak, arena_bytes);
+                arena.blocks.push_back(made);
+            }
+            std::swap(arena.blocks[next], arena.blocks[found]);
+            arena.at = next;
+            offset = 0;
+        }
+        const Buffer &block = arena.blocks[arena.at];
+        arena.used = offset + bytes;
+        arena.taken += bytes;
+        return {block.buffer, offset, static_cast<unsigned char *>(block.mapped) + offset};
+    }
+    // The GPU is done with the batch. Blocks it did not need are given back
+    // beyond what is always kept: one heavy scene does not hold them forever.
+    void Reset(Arena &arena)
+    {
+        const size_t needed = arena.taken ? arena.at + 1 : 0;
+        VkDeviceSize kept = 0;
+        for (size_t i = 0; i < arena.blocks.size(); ++i)
+        {
+            const VkDeviceSize capacity = arena.blocks[i].capacity;
+            if (i >= needed && kept + capacity > ArenaKeep)
+            {
+                arena_bytes -= capacity;
+                Drop(arena.blocks[i]);
+                arena.blocks.erase(arena.blocks.begin() + long(i--));
+            }
+            else
+                kept += capacity;
+        }
+        arena.at = 0;
+        arena.used = arena.taken = 0;
     }
     bool MakeImage(Image &out, int w, int h, VkFormat format, VkImageUsageFlags usage,
                    VkImageAspectFlags aspect, unsigned layers = 1, unsigned levels = 1, bool array = false,
@@ -1051,19 +1116,19 @@ class Vulkan final : public Gpu::Backend
                     source.pitch = l.pitch;
                 }
                 const auto &converted = decoded[layer * levels + level];
-                Buffer *buffer =
-                    Acquire(uploads, upload_at, converted.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+                const Slice buffer = Acquire(uploads, converted.size());
                 if (!buffer)
                 {
                     std::swap(command, uploading);
                     return nullptr;
                 }
-                memcpy(buffer->mapped, converted.data(), converted.size());
+                memcpy(buffer.mapped, converted.data(), converted.size());
                 VkBufferImageCopy copy = {};
+                copy.bufferOffset = buffer.offset;
                 copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, 1};
                 copy.imageExtent = {unsigned(source.width), unsigned(source.height),
                                     volume ? unsigned(std::max(given.slices >> level, 1)) : 1};
-                vkCmdCopyBufferToImage(command, buffer->buffer, entry->image.image,
+                vkCmdCopyBufferToImage(command, buffer.buffer, entry->image.image,
                                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
             }
         Barrier(entry->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -1188,11 +1253,10 @@ class Vulkan final : public Gpu::Backend
         auto cached = descriptor_sets.find(key);
         if (cached != descriptor_sets.end())
             return cached->second;
-        Buffer *buffer = Acquire(uploads, upload_at, uniform_size,
-                                 VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        const Slice buffer = Acquire(uploads, uniform_size);
         if (!buffer)
             return VK_NULL_HANDLE;
-        memcpy(buffer->mapped, glide ? static_cast<const void *>(glide) : &u, uniform_size);
+        memcpy(buffer.mapped, glide ? static_cast<const void *>(glide) : &u, uniform_size);
         VkDescriptorSetAllocateInfo allocation{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
         allocation.descriptorPool = descriptor_pool;
         allocation.descriptorSetCount = 1;
@@ -1200,7 +1264,7 @@ class Vulkan final : public Gpu::Backend
         VkDescriptorSet set;
         if (!Good(vkAllocateDescriptorSets(device, &allocation, &set), "descriptor set"))
             return VK_NULL_HANDLE;
-        VkDescriptorBufferInfo uniform{buffer->buffer, 0, uniform_size};
+        VkDescriptorBufferInfo uniform{buffer.buffer, buffer.offset, uniform_size};
         VkWriteDescriptorSet writes[3] = {};
         for (auto &w : writes)
         {
@@ -1228,10 +1292,10 @@ class Vulkan final : public Gpu::Backend
                     continue;
                 const unsigned constants = stage ? Gpu::State::PixelConstants : Gpu::State::VertexConstants;
                 const size_t size = constants * 16 + 256 + 64 + (stage ? 0 : 32);
-                Buffer *storage = Acquire(uploads, upload_at, size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+                const Slice storage = Acquire(uploads, size);
                 if (!storage)
                     return VK_NULL_HANDLE;
-                auto *data = static_cast<unsigned char *>(storage->mapped);
+                auto *data = static_cast<unsigned char *>(storage.mapped);
                 memcpy(data, stage ? state.ps_constants : state.vs_constants, constants * 16);
                 memcpy(data + constants * 16, stage ? state.ps_integers : state.vs_integers, 256);
                 memcpy(data + constants * 16 + 256, stage ? state.ps_booleans : state.vs_booleans, 64);
@@ -1245,7 +1309,7 @@ class Vulkan final : public Gpu::Backend
                     unsigned flags[] = {unsigned(state.render[28] && !state.render[35]), 0, 0, 0};
                     memcpy(data + size - 16, flags, 16);
                 }
-                VkDescriptorBufferInfo info{storage->buffer, 0, size};
+                VkDescriptorBufferInfo info{storage.buffer, storage.offset, size};
                 VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
                 write.dstSet = set;
                 write.dstBinding = stage ? 3 : 2;
@@ -1273,9 +1337,9 @@ class Vulkan final : public Gpu::Backend
                 Drop(t->image);
             for (auto &image : retired)
                 Drop(image);
-            for (auto &b : draws)
+            for (auto &b : draws.blocks)
                 Drop(b);
-            for (auto &b : uploads)
+            for (auto &b : uploads.blocks)
                 Drop(b);
             for (auto &p : pipelines)
                 vkDestroyPipeline(device, p.second, nullptr);
@@ -1324,8 +1388,9 @@ class Vulkan final : public Gpu::Backend
         if (getenv("NEO98_GPU_STATS"))
             fprintf(stderr,
                     "VULKAN STATS batches=%llu draws=%llu pipelines=%llu texture_uploads=%llu readbacks=%llu "
-                    "descriptors=%llu\n",
-                    submitted, draw_count, pipeline_count, texture_uploads, readbacks, descriptor_count);
+                    "descriptors=%llu buffers_kib=%llu\n",
+                    submitted, draw_count, pipeline_count, texture_uploads, readbacks, descriptor_count,
+                    (unsigned long long)(arena_peak >> 10));
     }
     bool Open()
     {
@@ -1663,7 +1728,8 @@ class Vulkan final : public Gpu::Backend
         for (auto &image : retired)
             Drop(image);
         retired.clear();
-        draw_at = upload_at = 0;
+        Reset(draws);
+        Reset(uploads);
         for (bool &b : textured)
             b = false;
         Barrier(color, color_initialized ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
@@ -2047,31 +2113,27 @@ class Vulkan final : public Gpu::Backend
         const bool shader_input = !glide && state.vertex_shader.tokens;
         const size_t vertex_bytes = packed ? size_t(packed->vertex_count) * packed->stride
                                   : converted.size() * (shader_input ? sizeof(ShaderVertex) : sizeof(Vertex));
-        Buffer *buffer = Acquire(draws, draw_at, vertex_bytes, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        const Slice buffer = Acquire(draws, vertex_bytes);
         if (!buffer)
             return;
-        memcpy(buffer->mapped,
+        memcpy(buffer.mapped,
                packed ? static_cast<const void *>(packed->vertices)
                       : shader_input ? static_cast<const void *>(shader_vertices.data()) : converted.data(),
                vertex_bytes);
-        const VkBuffer vertex_buffer = buffer->buffer;
-        VkBuffer index_buffer = VK_NULL_HANDLE;
+        Slice indices;
         if (indexed)
         {
-            Buffer *indices =
-                Acquire(draws, draw_at, packed ? packed->index_count * 2 : index_data.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            indices = Acquire(draws, packed ? packed->index_count * 2 : index_data.size() * 4);
             if (!indices)
                 return;
-            memcpy(indices->mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
+            memcpy(indices.mapped, packed ? static_cast<const void *>(packed->indices) : index_data.data(),
                    packed ? packed->index_count * 2 : index_data.size() * 4);
-            index_buffer = indices->buffer;
         }
-        VkDeviceSize offset = 0;
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-        vkCmdBindVertexBuffers(command, 0, 1, &vertex_buffer, &offset);
+        vkCmdBindVertexBuffers(command, 0, 1, &buffer.buffer, &buffer.offset);
         if (indexed)
-            vkCmdBindIndexBuffer(command, index_buffer, 0, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
+            vkCmdBindIndexBuffer(command, indices.buffer, indices.offset, packed ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
         VkViewport viewport{float(state.viewport_x),
                             float(state.viewport_y),
                             float(state.viewport_width ? state.viewport_width : width),
@@ -2102,7 +2164,7 @@ class Vulkan final : public Gpu::Backend
     }
     bool ContinueBatch()
     {
-        if (descriptor_sets.size() < 1024)
+        if (descriptor_sets.size() < 1024 && draws.taken + uploads.taken < BatchBytes)
             return true;
         const auto saved_target = target, saved_depth = depth;
         Gpu::Surface saved_textures[8];
