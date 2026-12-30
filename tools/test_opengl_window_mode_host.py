@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""An OpenGL window larger than the screen has buffers of the screen's size.
+"""An OpenGL window that covers the screen covers it in another mode too.
 
-A program that makes a window of the size of the desktop and then sets a
-smaller mode draws from the bottom left corner of the screen, although the
-window goes on below it (tools/opengl_window_mode_fixture.c).
+A program that makes a window of the size of the desktop, sets another mode and
+never sizes the window (tools/opengl_window_mode_fixture.c) draws on the whole
+screen. In a smaller mode USER leaves the window as it is, larger than the
+screen, and its buffers have the screen's size; in a larger one USER gives the
+window the size of the screen.
 
     build/analysis-venv/bin/python tools/test_opengl_window_mode_host.py [--no-build] [--binary HOST]
 """
@@ -55,8 +57,9 @@ def main():
         colours = ['100', '010', '001', '110']
         got = [line.split() for line in lines]
         want = [['change', '0'], [*'mode 0 0 800 600 on 640 480'.split(), *colours],
-                [*'desktop 0 0 800 600 on 800 600'.split(), *colours], [*'small 0 0 400 300 on 800 600'.split(), *colours], ['end']]
-        got = [[*g[:8], *near(g[8:])] if g and g[0] in ('mode', 'desktop', 'small') else g for g in got]
+                [*'desktop 0 0 800 600 on 800 600'.split(), *colours],
+                [*'large 0 0 1024 768 on 1024 768'.split(), *colours], [*'small 0 0 400 300 on 800 600'.split(), *colours], ['end']]
+        got = [[*g[:8], *near(g[8:])] if g and g[0] in ('mode', 'large', 'desktop', 'small') else g for g in got]
         good = got == want
         failed |= not good
         print(f'{"PASS" if good else "FAIL"} {depth} bits: {lines if not good else "the quarters are where they belong"}')
