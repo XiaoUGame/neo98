@@ -19,7 +19,7 @@ Neo98 brings the software of the late 90s back to your computer. You install you
 - **DOS games and programs**, through DOSBox Pure, with a modem or a network card to [reach the internet](docs/DOS-NETWORK.md).
 - **Save states.** Game machines give a game its own window and its own copy of its files, and let you save the game's state at any moment and continue later.
 - **At home on your desktop.** Open `.exe` files and CD images from Finder or your file manager, copy and paste between Windows and your other apps, and use any folder as drive D:.
-- **Sound, game controllers, the microphone and the internet** for Windows programs.
+- **Sound, game controllers, the microphone and the [internet](docs/NETWORK-AND-FILES.md)** for Windows programs.
 - **Easy setup.** Choose your CD image and type in your product key; Neo98 installs Windows by itself.
 
 On Linux it looks like this, with the desktop in a window, in seamless mode and in a game:
@@ -85,7 +85,7 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 
 **Starting programs.** Double-click a Windows program in Finder, or choose **File → Open program…** in Neo98. The Start menu works too, just like on a real PC.
 
-**Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:.
+**Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:, also one on a file server you are connected to in Finder. [docs/NETWORK-AND-FILES.md](docs/NETWORK-AND-FILES.md) says more about files and about what works over the network.
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. On a Mac, the music tracks of a CD in a real drive play as well.
 
@@ -98,6 +98,8 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 **Refresh rate.** Windows runs at 60 Hz, as games of the time expect. If your monitor shows more, **View → Refresh rate** lets games use it. Set it back to 60 for a game that then runs too fast.
 
 **Game machines.** When you open a game from Finder, Neo98 asks whether to run it normally or in a game machine. A game machine has its own window and keeps the game's files, settings and saves apart from your other programs. **Machine → Save state** (Shift-Command-S) freezes the game exactly where it is, and you can continue from there later.
+
+**Keys your keyboard lacks.** **Machine → Send key** presses Ctrl+Break, Pause, Insert, Scroll Lock, F11 or F12 for you.
 
 **The mouse.** Some games capture the mouse pointer. Press Control-Option to get it back.
 
