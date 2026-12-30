@@ -3582,6 +3582,15 @@ void Application::DirectGate(unsigned address)
         cpu->Stop();
         return;
     }
+    // The call is made once more (GateAccessViolation: its handler brought the
+    // page). Inside the engine an EIP that still names the gate means that
+    // nothing served it, and FEX would run the byte that stands there; Step
+    // enters the gate anew.
+    if (Register(Reg::Eip) == address)
+    {
+        cpu->Stop();
+        return;
+    }
     // Step, up to the Run of the engine. A sleep the call left behind is
     // slept there, outside the engine.
     const bool late = TurnOver(true), used_up = slice_stop || (late && TurnOver(false));
@@ -3753,7 +3762,7 @@ bool Application::Start(const void *exe, unsigned length, const unsigned char *f
         return false;
     // A 16-bit program is a process of its own loader; PLAN.md step 9 and
     // src/ne_loader.cpp.
-    if (Win98Ne::IsImage(exe, length))
+    if (Win98Ne::IsImage(exe, length) && !Win98Ne::IsDosExtended(exe, length))
         return StartWin16(exe, length, font, font_length, name, command);
     // A DOS program is a process of the DOS machine; src/x86_dos_vm.cpp.
     if (DosVm::IsProgram(name, exe, length))
@@ -4947,7 +4956,7 @@ bool Application::RunTurn(unsigned index, unsigned &remaining)
     unsigned allowance = budget;
     state = Running;
     const auto quantum_began = Now();
-    ++turns_running;
+    ++turns_running; ++turns_total;
     t.fiber->Resume();
     --turns_running;
     AccountThreadQuantum(index, quantum_began);
@@ -4963,6 +4972,7 @@ bool Application::RunTurn(unsigned index, unsigned &remaining)
     return true;
 }
 unsigned Application::turns_running = 0;
+unsigned long long Application::turns_total = 0;
 unsigned long long Application::handoff_round = 0;
 Application *Application::handoff_sender = nullptr;
 unsigned Application::handoff_sender_thread = 0;
@@ -7835,7 +7845,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(LoadModule) { const unsigned r = LegacyProcessApi(name, a); if (r < 32) ReportMissingModule(); return r; }
     API(CreateProcessA)
     {
-        const unsigned r = ProcessApi(name, a);
+        const unsigned r = ProcessApi(name, a, ProcessInput::FileApi);
         if (!r) ReportMissingModule();
         // NEO98_TEST_HOLD_STARTER=1, for the tests of a race: the thread that
         // started the program is not resumed from a wait until a window of
@@ -8804,7 +8814,14 @@ unsigned Application::Api(ApiName name, const unsigned *a)
         // the view: LoadStringA of USER32 is KERNEL32's, whose resource
         // functions take such a view.
         const bool view = (a[0] & 1) && module >= ModuleCapacity;
-        if (!view && (module >= ModuleCapacity || !modules[module].pe)) return 0;
+        // USER ends the buffer when there is no such string: a program that takes the name of what it
+        // registers from a string it does not have (DANIM.DLL, ITIRCL.DLL) writes an empty text then.
+        const auto none = [&]() -> unsigned {
+            const char zero = 0;
+            if (a[2] && a[3] && virtual_memory.Access(a[2], 1, true)) Store(a[2], &zero, 1);
+            return 0;
+        };
+        if (!view && (module >= ModuleCapacity || !modules[module].pe)) return none();
         const auto *data = view ? nullptr : modules[module].pe->Resource(6, (a[1] & 65535) / 16 + 1, &length);
         // USER reads the block out of the mapped image, as LoadResource hands
         // it out. A packed program has its string tables there and not in the
@@ -8834,8 +8851,7 @@ unsigned Application::Api(ApiName name, const unsigned *a)
             }
             last_error = kept;
         }
-        if (!data && !live)
-            return 0;
+        if (!data && !live) return none();
         const auto word = [&](unsigned offset) -> unsigned {
             if (!live) return Word(data + offset);
             unsigned short value = 0;
