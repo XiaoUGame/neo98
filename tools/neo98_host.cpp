@@ -26,6 +26,7 @@
 #include "host_dos_vm.h"
 #include "host_soundfont.h"
 #include "host_pacing.h"
+#include "host_picture.h"
 #include "host_hang.h"
 #include "host_mouse_buttons.h"
 #include "host_wheel.h"
@@ -2463,7 +2464,9 @@ int main(int real_argc, char **real_argv)
         fflush(stdout);
     };
     follow_monitor(refresh != HostRefresh::Usual);
-    if (HostMenu::Install()) {
+    // A host that only makes a picture for another program has no menu; in
+    // the sandbox of a screen saver AppKit would end it here.
+    if (!HostPicture::Wanted() && HostMenu::Install()) {
         HostSeamless::WatchScroll();
         menu_state.scale = scale;
         menu_state.fullscreen = fullscreen;
@@ -6585,6 +6588,8 @@ int main(int real_argc, char **real_argv)
             immediate = !seamless && !overlay_on && !zoomed && !machine_paused;
 #endif
             const auto *pixels = frame_pixels(a, frame_w, frame_h, &text_view, immediate);
+            if (pixels) HostPicture::Show(pixels, frame_w, frame_h);
+            if (HostPicture::Abandoned()) { printf("NEO98 HOST picture: the viewer has gone\n"); fflush(stdout); running = false; }
             // Alt+Enter or "Full screen" of a DOS window in the seamless
             // view: that window alone over the display, and back.
             unsigned asked = 0;
@@ -7099,6 +7104,8 @@ int main(int real_argc, char **real_argv)
             // Without a screen nobody can close the window, and the deadline
             // of a run counts here as well.
             if (const char *video = SDL_GetCurrentVideoDriver(); video && !strcmp(video, "dummy")) running = false;
+            // Nor does a viewer get to see one.
+            if (HostPicture::Wanted()) running = false;
             // MS-DOS mode ends with its program (`exit`, `win`): Windows
             // boots again, as WIN.COM starts it.
             if (X86::Application::DosModeBoot()) {
