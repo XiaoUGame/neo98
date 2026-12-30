@@ -2,10 +2,11 @@
 /* Guest side of tools/test_opengl_window_mode_host.py.
 
    The demo of Descent 3 makes a popup window of the size of the desktop, sets
-   a smaller mode with ChangeDisplaySettings, leaves the window as it is, and
+   another mode with ChangeDisplaySettings, never sizes the window itself, and
    draws with glViewport(0, 0, width, height) of the mode. This program does
-   the same: each quarter of the mode gets a colour, and a pixel near
-   each corner is read from the screen, from the top left one row by row. Then the same with the desktop's mode again, and with a window
+   the same with a smaller mode, the desktop's again and a larger one: each
+   quarter of the mode gets a colour, and a pixel near each corner is read from
+   the screen, from the top left one row by row. Then the same with a window
    smaller than the screen, which keeps its own bottom. */
 #include <windows.h>
 #include <GL/gl.h>
@@ -63,7 +64,8 @@ static void look(const char *name, HWND window, int width, int height)
     RECT r;
     char text[40];
     int i;
-    /* Windows leaves the window as it was. */
+    /* Windows leaves the window as it was when the screen gets smaller, and
+       gives it the size of the screen when that gets larger. */
     GetWindowRect(window, &r);
     wsprintfA(line, "%s %ld %ld %ld %ld on %d %d", name, r.left, r.top, r.right, r.bottom, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
     for (i = 0; i < 4; ++i)
@@ -123,6 +125,14 @@ void mainCRTStartup(void)
     pump();
     quarters(dc, gl, width, height);
     look("desktop", window, width, height);
+    mode.dmPelsWidth = 1024;
+    mode.dmPelsHeight = 768;
+    ChangeDisplaySettingsA(&mode, 0);
+    pump();
+    quarters(dc, gl, 1024, 768);
+    look("large", window, 1024, 768);
+    ChangeDisplaySettingsA(0, 0);
+    pump();
     wglMakeCurrent(0, 0);
     wglDeleteContext(gl);
     small = CreateWindowExA(0, "GLMODE", "GLMODE", WS_POPUP | WS_VISIBLE, 0, 0, 400, 300, 0, 0, c.hInstance, 0);
