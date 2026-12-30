@@ -29,6 +29,7 @@ transient  X86::Application::CommApi::Environment::Wait sites=1  # VCOMM wait re
 transient  X86::Application::CommonMemory::Compare sites=1  # one callback inside a call
 transient  X86::Application::CommonMessage::lambda::call sites=1  # TVM_SORTCHILDRENCB: the comparison callback retains the current control operation.
 resumable  X86::Application::ConfirmEndTask sites=2  # the target task remains in HostEndTask until the confirmation result is normalized and termination finishes
+transient  X86::Application::RunConsoleControlThread sites=1  # the handlers of a program whose console window closes
 transient  X86::Application::ConsoleApi sites=2  # a console read that waits for a key, and the handler of Ctrl+C
 resumable  X86::Application::ContinueCreateWindow sites=1  # restores the interrupted notification, then advances the recorded creation phase
 resumable  X86::Application::ContinueCreateWindow::lambda::call sites=8 llvm21=9 arm64=9 arm64-llvm19=10  # each notification records its next phase before passing the callback tail; failed() callers share phase 4. LLVM 21 inlines failed() into both its callers (phases 1 and 3), so its call(4, WM_NCDESTROY) is there twice. ARM64: the same eight, and once more the store of GiveTail that several of them share (line 0 of the debug information); LLVM 19 inlines failed() into both its callers too

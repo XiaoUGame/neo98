@@ -1906,6 +1906,16 @@ static int RunHost(int argc, char **argv)
             }
             else if (request.action == Action::CtrlAltDelete)
                 X86::Application::RequestCtrlAltDelete();
+            else if (request.action == Action::SendKey)
+            {
+                X86::Application::HostActivation(true);
+                HostSendKey::Send(*session.app, request.value);
+                last_input_time = std::chrono::steady_clock::now();
+                if (menu.seamless)
+                    seamless.Raise();
+                else
+                    LinuxGtk::FocusCanvas();
+            }
             else if (request.action == Action::Fullscreen)
             {
                 menu.fullscreen = !menu.fullscreen;

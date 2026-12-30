@@ -16,6 +16,7 @@
 #include "guest_screen_scale.h"
 #include "host_audio.h"
 #include "host_menu.h"
+#include "host_send_key.h"
 #include "host_pasteboard.h"
 #include "../src/host_clipboard.h"
 #include "host_gpu.h"
@@ -652,7 +653,7 @@ static bool SwapMedium(X86::Application &app, char letter, const std::string &pa
             return true;
         }
         Volume::Mount(letter, drive, cdrom ? Volume::Cdrom : Volume::Fixed, writable);
-        CdAudio::Insert(letter, nullptr);
+        HostCdDisc::Insert(letter, cdrom ? path : std::string());
     } else {
         Volume::Mount(letter, nullptr, cdrom ? Volume::Cdrom : Volume::Fixed, false);
         CdAudio::Insert(letter, nullptr);
@@ -2011,7 +2012,7 @@ int main(int real_argc, char **real_argv)
                 const auto &source = host_sources[i];
                 const auto &path = source.path.empty() ? dos_directories[i] : source.path;
                 if (HostVolume::DosCdrom(path, source.format))
-                    dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true});
+                    dos_drives.push_back({letter, path.c_str(), false, nullptr, nullptr, true, HostVolume::DosTracks(source.format)});
             } else if (!dos_directories[i].empty())
                 dos_drives.push_back({letter, dos_directories[i].c_str(), false});
         }
@@ -4700,6 +4701,12 @@ int main(int real_argc, char **real_argv)
                 fflush(stdout);
                 break;
             }
+            case HostMenu::Action::SendKey:
+                host_activation(true, "a key from the menu");
+                HostSendKey::Send(*a, request.value);
+                a->KeyboardModifiers(guest_modifiers());
+                last_input_time = std::chrono::steady_clock::now();
+                break;
             case HostMenu::Action::Minimize: {
                 // Cmd+M. In the seamless view the guest's foreground window
                 // is minimized as by its own button (SC_MINIMIZE), and its
