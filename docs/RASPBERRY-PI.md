@@ -75,7 +75,8 @@ Raspberry Pi.
 with no desktop running; it takes the options of `neo98-host`. Where a television
 prefers a mode of less than 50 Hz, such as 3840x2160 at 30 Hz, it takes the one
 the system is configured for, or the largest of 50 Hz or more.
-`NEO98_KMS_MODE=1280x720` chooses another. `NEO98_KMS_LOOP_STATS=1` prints how
+`NEO98_KMS_MODE=1280x720` chooses another, the fastest of that size;
+`NEO98_KMS_MODE=800x600@60` the one nearest to 60 Hz. `NEO98_KMS_LOOP_STATS=1` prints how
 many pictures a game finishes in a second. Ctrl+Alt+Backspace ends it.
 
 ## How it works

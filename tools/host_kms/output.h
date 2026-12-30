@@ -199,7 +199,7 @@ inline std::vector<unsigned long long> PlaneLayouts(int fd, uint32_t crtc)
 
 // The screen through DRM/KMS: NEO98 is DRM master, finds a connected output,
 // sets its preferred mode, or a faster one where that has less than 50 Hz
-// (tools/host_kms/mode.h; NEO98_KMS_MODE=WIDTHxHEIGHT chooses another), and
+// (tools/host_kms/mode.h; NEO98_KMS_MODE=WIDTHxHEIGHT[@HERTZ] chooses another), and
 // flips between two dumb buffers. NEO98_KMS_CARD names the card.
 class Drm final : public Output
 {
@@ -255,7 +255,8 @@ class Drm final : public Output
     {
         const char *wanted = getenv("NEO98_KMS_MODE");
         unsigned want_w = 0, want_h = 0;
-        if (wanted) sscanf(wanted, "%ux%u", &want_w, &want_h);
+        double want_hertz = 0;
+        if (wanted) sscanf(wanted, "%ux%u@%lf", &want_w, &want_h, &want_hertz);
         for (int i = 0; i < resources->count_connectors; ++i)
         {
             drmModeConnector *c = drmModeGetConnector(fd, resources->connectors[i]);
@@ -270,7 +271,7 @@ class Drm final : public Output
                                  (x.type & DRM_MODE_TYPE_PREFERRED) != 0, (x.type & DRM_MODE_TYPE_USERDEF) != 0,
                                  (x.flags & DRM_MODE_FLAG_INTERLACE) != 0});
             }
-            const unsigned pick = PickMode(modes, want_w, want_h);
+            const unsigned pick = PickMode(modes, want_w, want_h, want_hertz);
             mode = c->modes[pick];
             for (int e = 0; e < c->count_encoders && !crtc; ++e)
             {
