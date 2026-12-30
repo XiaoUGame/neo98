@@ -35,6 +35,7 @@ def selected(name, parts):
     if name == 'unicorn':
         if parts[0] in ('bindings', 'tests', 'samples', 'docs', '.github', '.gitlab', 'msvc'): return None
         if len(parts) > 2 and parts[:2] == ('qemu', 'target') and parts[2] != 'i386': return None
+        # The code generators stay for aarch64 and, for an Intel Mac, i386.
         other_tcg = ('arm', 'mips', 'ppc', 'riscv', 's390', 'sparc', 'loongarch64')
         if len(parts) > 2 and parts[:2] == ('qemu', 'tcg') and parts[2] in other_tcg: return None
         return PurePosixPath(*parts)
