@@ -14,6 +14,7 @@ tables of the runtime.
 import codecs
 import os
 from pathlib import Path
+import struct
 import unicodedata
 
 MARKER = '.neo98-codepage'
@@ -74,7 +75,10 @@ def installed(folder):
     import import_registry
     import win98_c
     hive = win98_c.path('::/WINDOWS/SYSTEM.DAT', Path(folder))
-    key = import_registry.parse(hive)['tree'].get('system\\currentcontrolset\\control\\nls\\codepage') if hive else None
+    # A registry that cannot be read is no reason to refuse the folder here.
+    try: tree = import_registry.parse(hive)['tree'] if hive else {}
+    except (AssertionError, IndexError, OSError, struct.error): return WESTERN
+    key = tree.get('system\\currentcontrolset\\control\\nls\\codepage')
     values = {name.upper(): data.rstrip(b'\0') for name, kind, data in key[3]} if key else {}
     try: found = int(values['ACP']), int(values['OEMCP'])
     except (KeyError, ValueError): return WESTERN
