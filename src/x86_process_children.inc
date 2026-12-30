@@ -585,12 +585,14 @@ unsigned Application::LaunchChild(const unsigned *a,const char *override_applica
     memcpy(child->owned_font,font_bytes,font_size);memcpy(child->initial_environment,s->environment,s->environment_size);child->initial_environment_size=s->environment_size;
     memcpy(child->startup_info,s->startup,68);child->startup_info[2]=0;child->startup_info[3]=0;child->initial_title=s->startup[3]?s->title:nullptr;
     strcpy(child->files.current,child_files.current);
+    memcpy(child->files.directories,child_files.directories,sizeof child->files.directories);
     // Keyboard configuration is process-owned and copied
     // without borrowing any pointer to the creator's Unicorn or native state.
     child->keyboard_layout_state=keyboard_layout_state;
     // CREATE_SUSPENDED; a[7] is dwCreationFlags. Start gives the primary
     // thread its pending suspension (InitializeThreadControl).
     child->threads[0].suspended=(a[7]&4u)?1:0;
+    child_creation_flags=a[7];
     if(!child->Start(child->owned_executable,exe_size,child->owned_font,font_size,path,s->line)){
         // Windows 98 tells the user which library is missing instead of
         // calling the program a bad image. KERNEL32 carries the sentence as
