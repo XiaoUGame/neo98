@@ -13,6 +13,7 @@ bool Application::ConfigureKeyboardLayout(const char *map)
     else if(!strcmp(map,"ES"))language=0x40a;
     else if(!strcmp(map,"LA"))language=0x80a;
     else if(!strcmp(map,"NO"))language=0x414;
+    else if(!strcmp(map,"FR"))language=0x40c;
     else return false;
     keyboard_layout_state={};keyboard_layout_state.enabled=1;keyboard_layout_state.count=1;
     keyboard_layout_state.entries[0]={language|(language<<16),1,0};
@@ -117,8 +118,8 @@ namespace X86 {
 unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
     unsigned language=threads[current_thread].keyboard_layout&65535;
     if(!Win98KeyboardTranslate::FindLayout(language))language=0x409;
-    const bool german=language==0x407,spanish=language==0x40a||language==0x80a;
-    const auto name_of=[&](const char *en,const char *de,const char *es){return german?de:spanish?es:en;};
+    const bool german=language==0x407,spanish=language==0x40a||language==0x80a,french=language==0x40c;
+    const auto name_of=[&](const char *en,const char *de,const char *es,const char *fr){return german?de:spanish?es:french?fr:en;};
     const auto key=[&](unsigned code,bool scan,bool extended){
         UsbKeys::Key found{};
         static const UsbKeys::Key modifiers[]={{0xa0,0x2a,false},{0xa1,0x36,false},{0xa2,0x1d,false},{0xa3,0x1d,true},{0xa4,0x38,false},{0xa5,0x38,true}};
@@ -193,7 +194,7 @@ unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
         if(a[1]==2){if((code>='A'&&code<='Z')||(code>='0'&&code<='9')||code==32)return code;
             if(code>=0x60&&code<=0x69)return '0'+code-0x60;
             switch(code){case 0x6a:return '*';case 0x6b:return '+';case 0x6d:return '-';case 0x6e:return (german||language==0x414)?',':'.';case 0x6f:return '/';}
-            static const unsigned vk[]={0xba,0xbb,0xbc,0xbd,0xbe,0xbf,0xc0,0xdb,0xdc,0xdd,0xde};
+            static const unsigned vk[]={0xba,0xbb,0xbc,0xbd,0xbe,0xbf,0xc0,0xdb,0xdc,0xdd,0xde,0xdf};
             const auto *layout=Win98KeyboardTranslate::FindLayout(language);
             for(unsigned known:vk)if(code==known){
                 const auto &plain=layout->state[0];
@@ -212,14 +213,14 @@ unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
         else if(k.vk>=0x70&&k.vk<=0x7b)snprintf(text,sizeof text,"F%u",k.vk-0x6f);
         else if(k.vk>=0x60&&k.vk<=0x69)snprintf(text,sizeof text,"Num %u",k.vk-0x60);
         else switch(k.vk){
-            case 8:label=name_of("Backspace","R\xfc""cktaste","Retroceso");break;case 9:label=name_of("Tab","Tab","Tabulaci\xf3n");break;
-            case 13:label=name_of("Enter","Eingabe","Entrar");break;case 27:label="Esc";break;case 32:label=name_of("Space","Leertaste","Espacio");break;
-            case 0xa0:case 0xa1:label=name_of("Shift","Umschalt","May\xfas");break;
-            case 0xa2:case 0xa3:label=name_of("Ctrl","Strg","Ctrl");break;case 0xa4:case 0xa5:label="Alt";break;
-            case 0x25:label=name_of("Left","Links","Izquierda");break;case 0x26:label=name_of("Up","Nach oben","Arriba");break;
-            case 0x27:label=name_of("Right","Rechts","Derecha");break;case 0x28:label=name_of("Down","Nach unten","Abajo");break;
-            case 0x2d:label=name_of("Insert","Einfg","Ins");break;case 0x2e:label=name_of("Delete","Entf","Supr");break;
-            case 0x24:label=name_of("Home","Pos1","Inicio");break;case 0x23:label=name_of("End","Ende","Fin");break;
+            case 8:label=name_of("Backspace","R\xfc""cktaste","Retroceso","Ret. arr.");break;case 9:label=name_of("Tab","Tab","Tabulaci\xf3n","Tabulation");break;
+            case 13:label=name_of("Enter","Eingabe","Entrar","Entr\xe9""e");break;case 27:label=french?"\xc9""chap":"Esc";break;case 32:label=name_of("Space","Leertaste","Espacio","Espace");break;
+            case 0xa0:case 0xa1:label=name_of("Shift","Umschalt","May\xfas","Maj");break;
+            case 0xa2:case 0xa3:label=name_of("Ctrl","Strg","Ctrl","Ctrl");break;case 0xa4:case 0xa5:label="Alt";break;
+            case 0x25:label=name_of("Left","Links","Izquierda","Gauche");break;case 0x26:label=name_of("Up","Nach oben","Arriba","Haut");break;
+            case 0x27:label=name_of("Right","Rechts","Derecha","Droite");break;case 0x28:label=name_of("Down","Nach unten","Abajo","Bas");break;
+            case 0x2d:label=name_of("Insert","Einfg","Ins","Ins\xe8re");break;case 0x2e:label=name_of("Delete","Entf","Supr","Suppr");break;
+            case 0x24:label=name_of("Home","Pos1","Inicio","Orig.");break;case 0x23:label=name_of("End","Ende","Fin","Fin");break;
             default:{unsigned args[]={k.vk,2};text[0]=(char)KeyboardGameApi("MapVirtualKeyA",args);break;}
         }
         if(label)strcpy(text,label);unsigned n=strlen(text);if(n>=a[2])n=a[2]-1;Store(a[1],text,n);const char zero=0;Store(a[1]+n,&zero,1);return n;

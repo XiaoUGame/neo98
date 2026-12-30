@@ -13,7 +13,7 @@ run with the same image begins at the key.
 Needs cabextract and nasm (the setup toolkit of a release has both, tools/setup_toolkit.py).
 neo98-cli is built on Linux x64 and on macOS (neo98.py, cli_command); tools/mac_app.py puts it into Contents/MacOS,
 where cli() looks.
-Tried with the English, German and Spanish OEM CDs. What it does not get through is installed in a QEMU machine after it
+Tried with the English, German, Spanish and French OEM CDs. What it does not get through is installed in a QEMU machine after it
 (tools/setup_win98.py), as is every CD unsuited() names.
 """
 import contextlib, math, os, shutil, struct, subprocess, sys, threading, time
@@ -178,7 +178,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
         unpack(iso, work / 'flat')
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
-    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A
+    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A, L040C
     os.environ.setdefault('NEO98_CLI_IDLE_SKIP_MS', '10')   # nobody watches these programs (tools/neo98_cli.cpp)
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 

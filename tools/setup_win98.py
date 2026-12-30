@@ -233,6 +233,14 @@ LANGUAGES = {
                        ("clave del producto windows", ("ret",), "product key confirmed"),
                        ("98 ha guardado toda la", ("ret",), "start wizard finished"),
                        ("el horario de verano", ("ret",), "date and time confirmed"))},
+    "FR": {"setup": win98_iso.SETUP_PROGRAMS["FR"], "locale": "L040C", "keyboard": "KEYBOARD_0000040C",
+           "key_rejected": r"de produit entr.{1,3} est incorrecte|installation sans cl|piracy@|"
+                           r"pour les installations automatis",
+           "dialogs": (("informations utilisateur", ("ret",), "user information confirmed"),
+                       ("contrat de licence", ("tab", "space", "ret"), "license accepted"),
+                       ("de produit windows", ("ret",), "product key confirmed"),
+                       ("toutes les informations", ("ret",), "start wizard finished"),
+                       ("observation automatique", ("ret",), "date and time confirmed"))},
 }
 # The language of the CD being installed; _setup_iso sets it from the ISO.
 language = "EN"
