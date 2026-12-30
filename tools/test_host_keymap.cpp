@@ -150,6 +150,40 @@ int main(int argc, char **argv)
                   "French reverse mapping and scan codes");
         }
     }
+    Check(Is(Named("ru"), "RU") && Is(FromXkb("ru"), "RU") && Is(FromXkb("ru,us", ","), "RU") && Is(FromXkb("us,ru"), "US") &&
+          !FromXkb("ru", "phonetic") && Is(FromConsole("ru"), "RU"), "Russian host names");
+    Check(Is(FromWindows("00000419"), "RU") && !strcmp(WindowsId("RU"), "00000419") &&
+          Decide(nullptr, "RU", "", nullptr, "", nullptr, "").Language() == 0x419, "Russian Preload and session language");
+    {
+        using namespace Win98KeyboardTranslate;
+        const unsigned ru = 0x419, shift = ModifierShift;
+        const auto *layout = FindLayout(ru);
+        Check(layout, "Russian layout");
+        if (layout)
+        {
+            Check(Types(ru, 0x14) == 0xe9 && Types(ru, 0x04) == 0xf4 && Types(ru, 0x1d) == 0xff && Types(ru, 0x30) == 0xfa &&
+                  Types(ru, 0x34) == 0xfd && Types(ru, 0x37) == 0xfe && Types(ru, 0x35) == 0xb8, "Russian letters");
+            Check(Types(ru, 0x14, shift) == 0xc9 && Types(ru, 0x14, 0, 0, true) == 0xc9 && Types(ru, 0x14, shift, 0, true) == 0xe9 &&
+                  Types(ru, 0x35, shift) == 0xa8, "Russian capitals");
+            Check(Types(ru, 0x38) == '.' && Types(ru, 0x38, shift) == ',' && Types(ru, 0x1f, shift) == '"' &&
+                  Types(ru, 0x20, shift) == 0xb9 && Types(ru, 0x21, shift) == ';' && Types(ru, 0x23, shift) == ':' &&
+                  Types(ru, 0x24, shift) == '?' && Types(ru, 0x31) == '\\' && Types(ru, 0x31, shift) == '/' &&
+                  Types(ru, 0x63) == ',', "Russian punctuation and decimal comma");
+            Check(VkKeyScan(*layout, 0xf4) == 0x41 && VkKeyScan(*layout, 0xd4) == 0x141 && VkKeyScan(*layout, 'a') == 0xffff,
+                  "Russian reverse mapping");
+        }
+    }
+    {
+        // Only a machine with a Russian layout has several.
+        const auto are = [](const std::vector<const char *> &got, const char *wanted) { return Joined(got, got[0]) == wanted; };
+        Check(are(Layouts("DE", {"00000407"}), "DE") && are(Layouts("US", {"00000407", "00000409"}), "US") &&
+              are(Layouts("FR", {}), "FR"), "one layout for a Western machine");
+        Check(are(Layouts("US", {"00000419", "00000409"}), "RU,US") && are(Layouts("RU", {"00000419", "00000409"}), "RU,US"),
+              "the two layouts of a Russian installation");
+        Check(are(Layouts("DE", {"00000419", "00000409"}), "RU,DE") && are(Layouts("RU", {"00000407"}), "RU,DE") &&
+              are(Layouts("RU", {}), "RU,US") && are(Layouts("US", {"00000419"}), "RU,US"), "the host's layout beside the Russian one");
+        Check(Joined(Layouts("US", {"00000419", "00000409"}), "US") == "US,RU", "the layout programs start with is first");
+    }
     Check(Is(FromXkb("de", "nodeadkeys"), "DE") && Is(FromXkb("us", "intl"), "US"), "dead-key variants keep the layout");
     Check(Is(FromXkb("de", "neo"), nullptr) && Is(FromXkb("us", "dvorak"), nullptr), "other variants are none");
     Check(Is(FromXkb("ch"), nullptr) && Is(FromXkb("be"), nullptr) && Is(FromXkb(""), nullptr), "other layouts are none");

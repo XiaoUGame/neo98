@@ -13,8 +13,8 @@ run with the same image begins at the key.
 Needs cabextract and nasm (the setup toolkit of a release has both, tools/setup_toolkit.py).
 neo98-cli is built on Linux x64 and on macOS (neo98.py, cli_command); tools/mac_app.py puts it into Contents/MacOS,
 where cli() looks.
-Tried with the English, German, Spanish and French OEM CDs. What it does not get through is installed in a QEMU machine after it
-(tools/setup_win98.py), as is every CD unsuited() names.
+Tried with the English, German, Spanish and Russian OEM CDs and the French one from a shop. What it does not get through
+is installed in a QEMU machine after it (tools/setup_win98.py), as is every CD unsuited() names; the Russian one is not.
 """
 import contextlib, math, os, shutil, struct, subprocess, sys, threading, time
 from pathlib import Path
@@ -104,11 +104,11 @@ def cli():
 
 
 def unsuited(iso):
-    """Why this image is installed in a QEMU machine, or None.
-    shortcut: PIDGEN is asked for the key of an OEM CD and the registry says so (tools/direct_setup/tools/productkey.py,
-    setupvalues.py ProductType, SETUPC.INF [Setup.OEMSKU]); a CD from a shop takes other keys, and none has been tried."""
+    """Why this image is installed in a QEMU machine, or None. A CD that came with a PC (ProductType 9, "OEM") and one
+    from a shop (1) differ in the product keys PIDGEN takes (tools/direct_setup/tools/productkey.py) and in one section
+    of SETUPC.INF (tools/direct_setup/tools/direct.py)."""
     if not cli(): return 'this build has no neo98-cli'
-    if win98_iso.product_type(iso) != '9': return 'this is not the CD of a PC (OEM)'
+    if win98_iso.product_type(iso) not in ('9', '1'): return 'this kind of CD has not been tried'
     return None
 
 
@@ -179,6 +179,8 @@ def carry_out(iso, folder, work_root, key, record, progress):
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
                       NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
     os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A, L040C
+    os.environ['NEO98_DIRECT_PRODUCT'] = record['product_type']
+    os.environ['NEO98_DIRECT_PAGES'] = '%d %d' % setup_win98.code_pages(record)
     os.environ.setdefault('NEO98_CLI_IDLE_SKIP_MS', '10')   # nobody watches these programs (tools/neo98_cli.cpp)
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 
