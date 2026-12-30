@@ -65,11 +65,21 @@ struct Compiler
             }
         }
 #endif
+#ifdef _WIN32
+        library = dlopen(path ? path : "libshaderc_shared.dll", RTLD_NOW | RTLD_LOCAL);
+        if (!library && !path)
+#if defined(_M_ARM64) || defined(__aarch64__)
+            library = dlopen("C:\\msys64\\clangarm64\\bin\\libshaderc_shared.dll", RTLD_NOW | RTLD_LOCAL);
+#else
+            library = dlopen("C:\\msys64\\clang64\\bin\\libshaderc_shared.dll", RTLD_NOW | RTLD_LOCAL);
+#endif
+#else
         library = dlopen(path ? path : "libshaderc.so.1", RTLD_NOW | RTLD_LOCAL);
         if (!library && !path && !built.empty())
             library = dlopen(built.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!library && !path)
             library = dlopen("build/" OWN_SHADERC, RTLD_NOW | RTLD_LOCAL);
+#endif
         if (!library)
             return false;
         if (!Symbol(initialize, "shaderc_compiler_initialize") ||
@@ -190,7 +200,9 @@ std::string Calls(const std::string &s)
 std::string Body(std::string msl, bool pixel)
 {
     msl = msl.substr(msl.find('{'));
-    Replace(msl, "constant float4 *k = c;", "vec4 k[256]; for(uint i=0u;i<256u;++i) k[i]=c[i];");
+    Replace(msl, "constant float4 *k = c;",
+            pixel ? "vec4 k[32]; for(uint i=0u;i<32u;++i) k[i]=c[i];"
+                  : "vec4 k[256]; for(uint i=0u;i<256u;++i) k[i]=c[i];");
     msl = std::regex_replace(msl, std::regex("\\(void\\)[A-Za-z_][A-Za-z_0-9]*;"), "");
     Replace(msl, "float4", "vec4");
     Replace(msl, "float3", "vec3");

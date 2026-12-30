@@ -4,6 +4,20 @@
 // (Buffers, neo98-kms). Both share the renderer's queue and command fence. A
 // semaphore per swapchain image stays alive until reacquire.
 #pragma once
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <vector>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <vulkan/vulkan_win32.h>
+#else
 #include <X11/Xlib.h>
 #include <linux/dma-buf.h>
 #include <sys/ioctl.h>
@@ -11,6 +25,7 @@
 #include <vulkan/vulkan_xlib.h>
 #undef None
 #undef Status
+#endif
 namespace HostVulkan::Presentation
 {
 // The pass that draws the guest's picture into an image of the screen.
@@ -122,7 +137,7 @@ class Painter
         VkDescriptorSetLayoutCreateInfo dl{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         dl.bindingCount = 1; dl.pBindings = &binding;
         if (!Good(vkCreateDescriptorSetLayout(device, &dl, nullptr, &descriptors), "descriptor layout")) return false;
-        VkPushConstantRange constants{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32};
+        VkPushConstantRange constants{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48};
         VkPipelineLayoutCreateInfo pl{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pl.setLayoutCount = 1; pl.pSetLayouts = &descriptors; pl.pushConstantRangeCount = 1; pl.pPushConstantRanges = &constants;
         if (!Good(vkCreatePipelineLayout(device, &pl, nullptr, &layout), "pipeline layout")) return false;
@@ -154,7 +169,7 @@ class Painter
         vkCmdSetViewport(command, 0, 1, &viewport); vkCmdSetScissor(command, 0, 1, &scissor);
         vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &set, 0, nullptr);
-        vkCmdPushConstants(command, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 32, maximum);
+        vkCmdPushConstants(command, layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 48, maximum);
         vkCmdDraw(command, 3, 1, 0, 0);
         vkCmdEndRenderPass(command);
     }
@@ -175,6 +190,10 @@ class Desktop final : public Painter
     VkSwapchainKHR swapchain = VK_NULL_HANDLE;
     VkSemaphore acquired = VK_NULL_HANDLE;
     std::vector<VkSemaphore> finished;
+    int surface_w = 0, surface_h = 0;
+#ifdef _WIN32
+    HWND hwnd = nullptr;
+#endif
     void DropSwapchain()
     {
         if (!device) return;
@@ -184,6 +203,7 @@ class Desktop final : public Painter
         finished.clear();
         if (swapchain) vkDestroySwapchainKHR(device, swapchain, nullptr);
         swapchain = VK_NULL_HANDLE;
+        surface_w = surface_h = 0;
     }
     bool MakeSwapchain(int w, int h)
     {
@@ -222,7 +242,22 @@ class Desktop final : public Painter
         if (!(caps.supportedCompositeAlpha & info.compositeAlpha))
             info.compositeAlpha = VkCompositeAlphaFlagBitsKHR(caps.supportedCompositeAlpha & -caps.supportedCompositeAlpha);
         info.presentMode = mode; info.clipped = VK_TRUE;
-        if (!Good(vkCreateSwapchainKHR(device, &info, nullptr, &swapchain), "swapchain")) return false;
+        VkResult created = vkCreateSwapchainKHR(device, &info, nullptr, &swapchain);
+        if (created != VK_SUCCESS && (info.presentMode != VK_PRESENT_MODE_FIFO_KHR || info.minImageCount > caps.minImageCount)) {
+            info.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+            info.minImageCount = std::max(2u, caps.minImageCount);
+            if (caps.maxImageCount) info.minImageCount = std::min(info.minImageCount, caps.maxImageCount);
+            created = vkCreateSwapchainKHR(device, &info, nullptr, &swapchain);
+            if (created == VK_SUCCESS) mode = info.presentMode;
+        }
+        if (!Good(created, "swapchain")) {
+            fprintf(stderr, "NEO98 Vulkan swapchain params: extent=%ux%u fmt=%d cs=%d mode=%d minImg=%u usage=0x%x preT=0x%x alpha=0x%x (arg=%dx%d)\n",
+                    info.imageExtent.width, info.imageExtent.height, info.imageFormat, info.imageColorSpace,
+                    info.presentMode, info.minImageCount, info.imageUsage, info.preTransform, info.compositeAlpha, w, h);
+            return false;
+        }
+        surface_w = w;
+        surface_h = h;
         if (!MakePass(format->format, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR)) return false;
         vkGetSwapchainImagesKHR(device, swapchain, &count, nullptr);
         std::vector<VkImage> images(count);
@@ -237,12 +272,21 @@ class Desktop final : public Painter
         return true;
     }
   public:
-    bool Open(VkInstance inst, VkPhysicalDevice phys, VkDevice dev, VkQueue q, unsigned fam, void *display, unsigned long window)
+    bool Open(VkInstance inst, VkPhysicalDevice phys, VkDevice dev, VkQueue q, unsigned fam, void *display, unsigned long long window)
     {
         instance = inst; physical = phys; device = dev; queue = q; family = fam;
+#ifdef _WIN32
+        (void)display;
+        hwnd = reinterpret_cast<HWND>(window);
+        VkWin32SurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR};
+        info.hinstance = GetModuleHandleW(nullptr);
+        info.hwnd = hwnd;
+        if (!Good(vkCreateWin32SurfaceKHR(instance, &info, nullptr, &surface), "surface")) return false;
+#else
         VkXlibSurfaceCreateInfoKHR info{VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR};
         info.dpy = static_cast<Display *>(display); info.window = window;
         if (!Good(vkCreateXlibSurfaceKHR(instance, &info, nullptr, &surface), "surface")) return false;
+#endif
         VkBool32 supported = VK_FALSE;
         if (!Good(vkGetPhysicalDeviceSurfaceSupportKHR(physical, family, surface, &supported), "queue") || !supported) return false;
         if (!MakeLayout()) return false;
@@ -255,9 +299,22 @@ class Desktop final : public Painter
         if (device && acquired) vkDestroySemaphore(device, acquired, nullptr);
         if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
     }
+    void ReleaseSwapchain() { DropSwapchain(); }
     bool Acquire(int w, int h)
     {
-        if ((!swapchain || extent.width != unsigned(w) || extent.height != unsigned(h)) && !MakeSwapchain(w, h)) return false;
+#ifdef _WIN32
+        if (hwnd)
+        {
+            RECT rc{};
+            if (GetClientRect(hwnd, &rc))
+            {
+                w = rc.right - rc.left;
+                h = rc.bottom - rc.top;
+            }
+        }
+#endif
+        if (w <= 0 || h <= 0) return false;
+        if ((!swapchain || surface_w != w || surface_h != h) && !MakeSwapchain(w, h)) return false;
         auto result = vkAcquireNextImageKHR(device, swapchain, UINT64_MAX, acquired, VK_NULL_HANDLE, &index);
         if (result == VK_ERROR_OUT_OF_DATE_KHR) {
             if (!MakeSwapchain(w, h)) return false;
@@ -288,6 +345,22 @@ class Desktop final : public Painter
 // one it shows and the one that is drawn. They leave as dmabufs (XRGB8888);
 // the fence of the drawing goes into the buffer, so the flip waits for the
 // GPU and nobody else does.
+#ifdef _WIN32
+// The Windows host presents through a Win32 swapchain. dmabuf scanout stays
+// on the Linux display path, and the screen-buffer interface is unused here.
+class Buffers final : public Painter
+{
+  public:
+    static constexpr const char *InstanceExtensions[1] = {""};
+    static constexpr const char *DeviceExtensions[1] = {""};
+    bool Open(VkInstance, VkPhysicalDevice, VkDevice, VkQueue, unsigned, unsigned, unsigned,
+              const std::vector<uint64_t> &, bool) { return false; }
+    void Next() {}
+    void Record(VkCommandBuffer, VkImageView, const VkViewport &, const unsigned *) {}
+    VkSemaphore Finished() const { return VK_NULL_HANDLE; }
+    bool Take(ScreenBuffer &, bool &) { return false; }
+};
+#else
 class Buffers final : public Painter
 {
     struct Picture
@@ -465,4 +538,5 @@ class Buffers final : public Painter
         return true;
     }
 };
+#endif
 }

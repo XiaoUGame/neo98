@@ -142,7 +142,7 @@ struct State
     State() { render[168] = 15; } // D3DRS_COLORWRITEENABLE defaults to every channel.
     static constexpr unsigned RenderStates = 256, Stages = 8, StageStates = 32;
     static constexpr unsigned PixelConstants = 32, VertexConstants = 256, IntegerConstants = 16;
-    static constexpr unsigned Lights = 32, ClipPlanes = 6;
+    static constexpr unsigned Lights = 32, ClipPlanes = 6, WorldMatrices = 32;
     unsigned render[RenderStates] = {};
     // Filter values use the D3D7 enums: mip NONE/POINT/LINEAR = 1/2/3,
     // mag ANISOTROPIC = 5. The HAL normalizes newer runtime enums here.
@@ -152,7 +152,7 @@ struct State
     int scissor[4] = {0, 0, 0, 0};
     float z_min = 0.0f, z_max = 1.0f;
     float w_near = 0.0f, w_far = 1.0f;
-    float world[4][16] = {}, view[16] = {}, projection[16] = {}, texture[Stages][16] = {};
+    float world[WorldMatrices][16] = {}, view[16] = {}, projection[16] = {}, texture[Stages][16] = {};
     Light lights[Lights];
     Material material;
     float clip_plane[ClipPlanes][4] = {};
@@ -195,6 +195,7 @@ struct VertexLayout
     unsigned stride = 0;
     bool transformed = false;               // D3DFVF_XYZRHW, and D3DFVF_XYZW
     bool clip_space = false;                // D3DFVF_XYZW: x, y, z, w in clip space
+    bool last_beta_ubyte4 = false;          // D3DFVF_LASTBETA_UBYTE4
     unsigned weights = 0;                   // blend weights after the position (XYZB1..XYZB5)
     int normal = -1, point_size = -1;
     int diffuse = -1, specular = -1;        // byte offsets or -1
@@ -220,6 +221,11 @@ struct VertexLayout
         case 0xc: at = 28; l.weights = 4; break;          // D3DFVF_XYZB4
         case 0xe: at = 32; l.weights = 5; break;          // D3DFVF_XYZB5
         default: at = 16; l.transformed = true; break;
+        }
+        if ((fvf & 0x1000) && l.weights > 0)              // D3DFVF_LASTBETA_UBYTE4
+        {
+            l.last_beta_ubyte4 = true;
+            --l.weights;
         }
         if (fvf & 0x10) { l.normal = int(at); at += 12; }       // D3DFVF_NORMAL
         if (fvf & 0x20) { l.point_size = int(at); at += 4; }    // D3DFVF_RESERVED1, the point size
@@ -343,6 +349,19 @@ class Backend
     virtual bool PixelShaders() const = 0;
     // Whether the backend runs vertex shaders 1.1 (State::vertex_shader, Draw::shader_inputs).
     virtual bool VertexShaders() const = 0;
+    // Maximum point size (pixels) reported in D3DCAPS8/9::MaxPointSize.
+    virtual float MaxPointSize() const { return 1.0f; }
+    // Live overrides driven by the Win98 Display Properties 3D tab.
+    virtual void SetSamplerOverrides(unsigned /*anisotropy*/, float /*lod_bias*/) {}
+    virtual void SetColorAdjustment(float /*gamma*/, float /*brightness*/, float /*contrast*/) {}
+    virtual void SetShaderProfile(bool /*fixed_function_only*/) {}
+    virtual void SetFpsOsd(bool /*enabled*/) {}
+    virtual bool FpsOsd() const { return false; }
+    // Multi-GPU / Vulkan adapter enumeration and next-launch preference.
+    virtual unsigned AdapterCount() const { return 1; }
+    virtual const char *AdapterName(unsigned index) const { return index == 0 ? Name() : ""; }
+    virtual const char *PreferredAdapter() const { return ""; }
+    virtual void SetPreferredAdapter(const char * /*name*/) {}
     // One batch on one render target, with or without a depth surface. Begin
     // brings the guest's bytes of the target in; End closes the logical batch.
     // Backends may retain GPU work across batches until Sync makes it visible

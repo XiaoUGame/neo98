@@ -20,7 +20,7 @@ layout(std140,binding=1) uniform Uniforms {
     vec4 fog_color;
     vec4 fog; // start, end, density, table mode
     uvec4 tests; // alpha comparison, reference, enable, specular enable
-    uvec4 flags; // fog enable
+    uvec4 flags; // x: fog enable, y: point sprite enable
     vec4 w_range;
 } u;
 layout(location = 0) out vec4 color;
@@ -185,19 +185,24 @@ vec4 finish_color(vec4 current) {
 }
 
 void texture_stage(int i, inout vec4 current, inout vec2 bump, inout float lum) {
-        uint op=STAGE(i).x;if(op<=1u)return;
-        uint kind=STAGE(i).z&255u;vec4 tex=vec4(1);vec4 t=texcoord[i];
+        uint op=STAGE(i).x;uint aop=STAGE(i).y;if(op<=1u&&aop<=1u)return;
+        uint kind=STAGE(i).z&255u;vec4 tex=vec4(1);
+#ifdef NEO98_POINT_SPRITE
+        vec4 t=vec4(gl_PointCoord,0.0,1.0);
+#else
+        vec4 t=texcoord[i];
+#endif
         if(kind!=0u) {
             vec3 uv=vec3(t.xy,0);uint project=STAGE(i).w;
             if(project>0u&&project<=4u&&t[project-1u]!=0)uv.xy/=t[project-1u];
-            uv.xy+=bump;if(kind==2u)uv=cube_coords(t.xyz);
+            uv.xy+=bump;if(kind==2u)uv=cube_coords(t.xyz+vec3(bump,0.0));
             tex=kind==3u?fetch_volume(i,t.xyz):fetch_texture(i,uv);tex.rgb*=lum;
             if((STAGE(i).z&256u)!=0u&&tex.a<0.5)discard;
         }
         bump=vec2(0);lum=1;
         if(op==22u||op==23u){vec2 d=(tex.rg*255-128)/127;vec4 m=u.bumps[i];bump=vec2(d.x*m.x+d.y*m.z,d.x*m.y+d.y*m.w);if(op==23u)lum=clamp(tex.b*u.luminance[i].x+u.luminance[i].y,0,1);return;}
-        vec4 rgb=operate(op,argument(ARGS(i).x,current,tex),argument(ARGS(i).y,current,tex),current,tex);
-        vec4 alpha=STAGE(i).y<=1u?current:operate(STAGE(i).y,argument(ARGS(i).z,current,tex),argument(ARGS(i).w,current,tex),current,tex);
+        vec4 rgb=op<=1u?current:operate(op,argument(ARGS(i).x,current,tex),argument(ARGS(i).y,current,tex),current,tex);
+        vec4 alpha=aop<=1u?current:operate(aop,argument(ARGS(i).z,current,tex),argument(ARGS(i).w,current,tex),current,tex);
         current=clamp(vec4(rgb.rgb,alpha.a),0,1);
 }
 
@@ -214,7 +219,7 @@ void main() {
     if (STAGE_COUNT > 7) texture_stage(7,current,bump,lum);
 #else
     for(int i=0;i<STAGE_COUNT;++i) {
-        if(STAGE(i).x<=1u)break;
+        if(STAGE(i).x<=1u&&STAGE(i).y<=1u)break;
         texture_stage(i,current,bump,lum);
     }
 #endif

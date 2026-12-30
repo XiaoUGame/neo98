@@ -887,7 +887,8 @@ bool Application::HalRefreshInfo()
     // Direct3D into a window (a back buffer blitted into the clipped primary)
     // is real here. DDCAPS2_FLIPNOVSYNC is not reported: every flip waits
     // for the retrace (HalFlip).
-    Write32(c + H::Caps::Caps2, H::DDCAPS2_WIDESURFACES | H::DDCAPS2_CANRENDERWINDOWED | H::DDCAPS2_PRIMARYGAMMA);
+    Write32(c + H::Caps::Caps2, H::DDCAPS2_WIDESURFACES | H::DDCAPS2_CANRENDERWINDOWED | H::DDCAPS2_PRIMARYGAMMA |
+                                H::DDCAPS2_FLIPNOVSYNC);
     Write32(c + H::Caps::ZBufferBitDepths, H::DDBD_16 | H::DDBD_32);
     Write32(c + H::Caps::VidMemTotal, h.heap.bytes);
     Write32(c + H::Caps::VidMemFree, h.heap.bytes);
@@ -1393,11 +1394,12 @@ bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, uns
                                   unsigned vertex_base, unsigned &slots)
 {
     auto &h = *ddhal;
+    if (!vertices) { DriverTrace("DDHAL draw8 zero vertices", 0); return false; }
     slots = 1;
     for (unsigned e = 0; e < count; ++e)
         if (elements[e].reg + 1 > slots) slots = elements[e].reg + 1;
     const unsigned bytes = vertices * slots * 16;
-    if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64)) return false;
+    if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64)) { DriverTrace("DDHAL draw8 input buffer alloc failed", bytes); return false; }
     float *out = reinterpret_cast<float *>(h.stream_vertices);
     for (unsigned i = 0; i < vertices * slots; ++i)
     {
@@ -1442,7 +1444,11 @@ bool Application::HalGatherInputs(HalContext &c, const HalElement *elements, uns
             (size != ~0u && (from > size || length > size - from)) ||
             !Grow(scratch, scratch_capacity, unsigned(length)) || !Read(address + unsigned(from), scratch, unsigned(length)))
         {
-            DriverTrace("DDHAL draw8 stream unreadable", s);
+            char detail[160];
+            snprintf(detail, sizeof detail,
+                     "DDHAL draw8 stream=%u unreadable from=%llu len=%llu size=%u stride=%u first=%u verts=%u ext=%u",
+                     s, from, length, size, stride, first, vertices, extent);
+            DriverTrace(detail, address);
             ok = false;
             break;
         }
@@ -2057,14 +2063,22 @@ bool Application::HalSurfaceView(unsigned lcl, Gpu::Surface &view)
         view.key_low = Read32(lcl + H::SurfaceLocal::SourceColorKey);
         view.key_high = Read32(lcl + H::SurfaceLocal::SourceColorKey + 4);
     }
-    if (view.width <= 0 || view.height <= 0 || view.pitch <= 0) return false;
+    if (view.width <= 0 || view.height <= 0 || view.pitch <= 0)
+    {
+        DriverTrace("DDHAL surface view invalid dimensions/pitch", view.fourcc);
+        return false;
+    }
     const unsigned fp = Read32(gbl + H::SurfaceGlobal::VidMem);
     view.slices = int(HalVolumeSlices(lcl));
     unsigned bytes = unsigned(view.pitch) * unsigned(view.height) * unsigned(view.slices ? view.slices : 1);
     if (view.fourcc)
     {
         // A block compressed surface: its lPitch is its linear size.
-        if (!BlockBytes(view.fourcc)) return false;
+        if (!BlockBytes(view.fourcc))
+        {
+            DriverTrace("DDHAL surface view unsupported fourcc", view.fourcc);
+            return false;
+        }
         view.pitch = int(BlockPitch(unsigned(view.width), view.fourcc));
         bytes = LinearSize(unsigned(view.width), unsigned(view.height), view.fourcc);
     }
@@ -2308,7 +2322,9 @@ unsigned Application::HalFlip(unsigned data)
     // thousand frames until its demo begins, which were one second here and
     // about ten on a machine of its time. The flag is not honoured, like on
     // a card whose driver does not report DDCAPS2_FLIPNOVSYNC.
-    PaceFrame();
+    const unsigned flip_flags = Read32(data + H::Data::FlipFlags);
+    if (VsyncEnabled() && !(flip_flags & 8u))
+        PaceFrame();
     Write32(data + H::Data::FlipResult, H::DD_OK);
     return H::DriverHandled;
 }
@@ -2396,7 +2412,7 @@ unsigned Application::HalUnlock(unsigned data)
     Write32(data + D::SurfaceResult, H::DD_OK);
     const bool frame = ddhal->frame_lock;
     ddhal->frame_lock = false;
-    if (visible && frame) PaceFrame();
+    if (visible && frame && VsyncEnabled()) PaceFrame();
     // DDHAL_DRIVER_NOTHANDLED: DDRAW finishes the unlock itself.
     return H::DriverNotHandled;
 }
@@ -2424,7 +2440,7 @@ unsigned Application::HalWaitForVerticalBlank(unsigned data)
         return H::DriverHandled;
     }
     Write32(data + D::VBlankResult, H::DD_OK);
-    if (!(flags & H::Data::WaitVbTest))
+    if (!(flags & H::Data::WaitVbTest) && VsyncEnabled())
     {
         unsigned long long deadline = 0;
         bool blank_after = in_blank;
@@ -2470,6 +2486,7 @@ unsigned Application::HalSetMode(unsigned data)
 // question unanswered, and the runtime does without.
 unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
 {
+    ApplyGlideRegistrySettings();
     namespace I = H::DriverInfo2;
     namespace C = H::Caps8;
     const unsigned type = Read32(out + I::Type);
@@ -2559,8 +2576,8 @@ unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
     const unsigned planes = Read32(e + H::ExtendedCaps::MaxUserClipPlanes);
     c[C::MaxUserClipPlanes] = planes & 0xffff;
     c[C::MaxVertexBlendMatrices] = planes >> 16;
-    const float one = 1.0f;
-    memcpy(&c[C::MaxPointSize], &one, 4);
+    const float max_point = gpu_backend->MaxPointSize();
+    memcpy(&c[C::MaxPointSize], &max_point, 4);
     c[C::MaxPrimitiveCount] = 0xffff;
     c[C::MaxVertexIndex] = 0xffff;
     c[C::MaxStreams] = 1;
@@ -3146,6 +3163,7 @@ Application::HalContext *Application::HalContextOf(unsigned handle)
 
 unsigned Application::HalContextCreate(unsigned data)
 {
+    ApplyGlideRegistrySettings();
     unsigned slot = 0;
     for (; slot < DirectDrawHal::ContextCapacity; ++slot)
         if (!ddhal->contexts[slot].used) break;
@@ -3390,7 +3408,7 @@ static void CopyStateKey(Gpu::State &to, const Gpu::State &from, unsigned key)
 // A state of the context changed: the block being recorded takes it.
 void Application::HalRecord(HalContext &c, unsigned key)
 {
-    if (!ddhal->recording || key >= StateKeys) return;
+    if (!ddhal || !ddhal->recording || key >= StateKeys) return;
     for (auto &b : ddhal->blocks)
         if (b.handle == ddhal->recording && b.recording && b.snapshot)
         {
@@ -3775,8 +3793,20 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             }
             if (widened && size != ~0u && (offset > size || vertices * stride > size - offset)) declared_range();
             const unsigned bytes = vertices * stride;
-            if (size != ~0u && (offset > size || bytes > size - offset)) { DriverTrace("DDHAL draw8 past the stream", offset); return false; }
-            if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64) || !Read(address + offset, h.stream_vertices, bytes)) return false;
+            if (size != ~0u && (offset > size || bytes > size - offset))
+            {
+                char detail[160];
+                snprintf(detail, sizeof detail,
+                         "DDHAL draw8 past stream offset=%u bytes=%u size=%u stride=%u verts=%u base=%u min=%u",
+                         offset, bytes, size, stride, vertices, declared_offset, declared_min);
+                DriverTrace(detail, c.streams[0].handle);
+                return false;
+            }
+            if (!Grow(h.stream_vertices, h.stream_capacity, bytes + 64) || !Read(address + offset, h.stream_vertices, bytes))
+            {
+                DriverTrace("DDHAL draw8 stream read failed", address + offset);
+                return false;
+            }
             d.stride = stride;
         }
         if (!program) d.fvf = c.vertex_shader;
@@ -3937,12 +3967,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
         {
             // The vertices follow the command inline, after the edge flags of
             // a fan, aligned to four bytes.
-            const unsigned vertices = op == H::DP2::TriangleFanImm ? count + 2 : count * 2;
-            if (op == H::DP2::TriangleFanImm) at += 4;
+            const bool is_fan = op == H::DP2::TriangleFanImm;
+            const unsigned vertices = is_fan ? count + 2 : count * 2;
+            if (is_fan) at += 4;
             at = (at + 3) & ~3u;
             if (at + vertices * stride > command_length) return fail(start, "DDHAL DP2 truncated immediate vertices");
             Gpu::Draw d;
-            d.primitive = op == H::DP2::TriangleFanImm ? Gpu::TriangleFan : Gpu::LineList;
+            d.primitive = is_fan ? Gpu::TriangleFan : Gpu::LineList;
             d.primitive_count = count;
             if (count)
             {
@@ -4171,7 +4202,7 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                     memcpy(m, given, sizeof given);
                     const unsigned slot = type == 1 ? 0 : type == 2 ? 4 : type == 3 ? 5 : type >= 4 && type <= 6 ? type - 3
                                         : type >= 16 && type < 24 ? 6 + type - 16 : type - 256;
-                    HalRecord(c, KeyTransform + slot);
+                    if (slot < 14) HalRecord(c, KeyTransform + slot);
                 }
                 if (log && trace_calls)
                 {
@@ -4606,10 +4637,19 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
                 const unsigned b = at + i * 24, type = dword(b), base = dword(b + 4), min_index = dword(b + 8);
                 const unsigned vertices = dword(b + 12), start_index = dword(b + 16), primitives = dword(b + 20);
                 const bool second = op == H::DP2::DrawIndexedPrimitive2;
-                const unsigned offset = second ? base + min_index * stream_stride() : (base + min_index) * stream_stride();
+                const long long signed_offset = second
+                    ? (long long)base + (long long)min_index * (long long)stream_stride()
+                    : ((long long)(int)base + (long long)min_index) * (long long)stream_stride();
+                const unsigned offset = signed_offset >= 0 && signed_offset <= ~0u ? unsigned(signed_offset) : 0u;
                 const unsigned index_offset = second ? start_index : start_index * c.index_stride;
-                if (!stream_draw(type, primitives, offset, vertices, min_index, true, index_offset))
-                    return fail(start, "DDHAL DP2 indexed stream draw failed");
+                if (signed_offset < 0 || !stream_draw(type, primitives, offset, vertices, min_index, true, index_offset))
+                {
+                    char detail[160];
+                    snprintf(detail, sizeof detail,
+                             "DDHAL DP2 indexed stream draw skipped at=%u type=%u base=%d min=%u verts=%u start=%u prims=%u",
+                             start, type, int(base), min_index, vertices, start_index, primitives);
+                    DriverTrace(detail, start);
+                }
             }
             at += count * 24;
             break;
@@ -4664,7 +4704,13 @@ unsigned Application::HalDrawPrimitives2(unsigned data)
             Free(next);
             if (result || resume < command_base || resume - command_base <= start ||
                 resume - command_base > command_length)
+            {
+                char text[160];
+                snprintf(text, sizeof text, "DDHAL DP2 refused op=%u count=%u at=%u/%u result=%08x resume=%08x",
+                         op, count, start, command_length, result, resume);
+                DriverTrace(text, start);
                 return fail(start, "DDHAL DP2 runtime parser refused command", result != H::D3DERR_COMMAND_UNPARSED);
+            }
             at = resume - command_base;
             break;
         }

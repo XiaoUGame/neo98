@@ -97,35 +97,62 @@ struct Vertex
 };
 struct Prepared
 {
-    float worldview[4][16] = {}, normals[4][16] = {};
+    float worldview[Gpu::State::WorldMatrices][16] = {}, normals[Gpu::State::WorldMatrices][16] = {};
+    bool matrix_ready[Gpu::State::WorldMatrices] = {};
+    bool normals_ready[Gpu::State::WorldMatrices] = {};
     Vec light_position[Gpu::State::Lights], light_direction[Gpu::State::Lights];
+    float light_cos_outer[Gpu::State::Lights] = {}, light_cos_inner[Gpu::State::Lights] = {};
     unsigned light_indices[Gpu::State::Lights] = {}, light_count = 0;
-    explicit Prepared(const Gpu::State &s)
+    void Reset(const Gpu::State &s)
     {
-        for (unsigned i = 0; i < 4; ++i)
+        memset(matrix_ready, 0, sizeof matrix_ready);
+        memset(normals_ready, 0, sizeof normals_ready);
+        light_count = 0;
+        if (s.render[137])
         {
-            Multiply(s.world[i], s.view, worldview[i]);
+            for (unsigned i = 0; i < Gpu::State::Lights; ++i)
+            {
+                const auto &l = s.lights[i];
+                if (!l.enabled || l.type < 1 || l.type > 3)
+                    continue;
+                light_indices[light_count++] = i;
+                Vec p = {{l.position[0], l.position[1], l.position[2], 1}}, d;
+                memcpy(d.v, l.direction, 12);
+                light_position[i] = Transform(p, s.view);
+                light_direction[i] = Normal(Transform(d, s.view));
+                if (l.type == 2)
+                {
+                    light_cos_outer[i] = std::cos(l.phi * 0.5f);
+                    light_cos_inner[i] = std::cos(l.theta * 0.5f);
+                }
+            }
+        }
+    }
+    void EnsureMatrix(const Gpu::State &s, unsigned i, bool need_normals) const
+    {
+        if (matrix_ready[i] && (!need_normals || normals_ready[i]))
+            return;
+        auto *self = const_cast<Prepared *>(this);
+        if (!matrix_ready[i])
+        {
+            Multiply(s.world[i], s.view, self->worldview[i]);
+            self->matrix_ready[i] = true;
+        }
+        if (need_normals && !normals_ready[i])
+        {
             for (unsigned axis = 0; axis < 3; ++axis)
             {
                 Vec basis;
                 basis[axis] = 1;
-                Vec n = TransformNormal(basis, worldview[i]);
+                Vec n = TransformNormal(basis, self->worldview[i]);
                 for (unsigned j = 0; j < 3; ++j)
-                    normals[i][axis * 4 + j] = n[j];
+                    self->normals[i][axis * 4 + j] = n[j];
             }
-        }
-        for (unsigned i = 0; i < Gpu::State::Lights; ++i)
-        {
-            const auto &l = s.lights[i];
-            if (!l.enabled || l.type < 1 || l.type > 3)
-                continue;
-            light_indices[light_count++] = i;
-            Vec p = {{l.position[0], l.position[1], l.position[2], 1}}, d;
-            memcpy(d.v, l.direction, 12);
-            light_position[i] = Transform(p, s.view);
-            light_direction[i] = Normal(Transform(d, s.view));
+            self->normals_ready[i] = true;
         }
     }
+    Prepared() = default;
+    explicit Prepared(const Gpu::State &s) { Reset(s); }
 };
 inline Vec ReadColor(const unsigned char *p, int offset, Vec fallback)
 {
@@ -171,6 +198,10 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
         if (f.normal >= 0)
             memcpy(n.v, p + f.normal, 12);
         const unsigned blend = s.render[151] <= 3 ? std::min(s.render[151], std::min(f.weights, 3u)) : 0;
+        const bool indexed_blend = s.render[167] && f.last_beta_ubyte4;
+        unsigned char bone_indices[4] = {0, 1, 2, 3};
+        if (indexed_blend)
+            memcpy(bone_indices, p + 12 + f.weights * 4, 4);
         float left = 1;
         for (unsigned i = 0; i <= blend; ++i)
         {
@@ -180,14 +211,19 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
                 memcpy(&weight, p + 12 + i * 4, 4);
                 left -= weight;
             }
+            const unsigned mat_idx = indexed_blend ? std::min<unsigned>(bone_indices[i], Gpu::State::WorldMatrices - 1) : i;
             float wv_storage[16];
-            const float *wv = prepared ? prepared->worldview[i] : wv_storage;
-            if (!prepared)
-                Multiply(s.world[i], s.view, wv_storage);
-            world = Add(world, Mul(Transform(position, s.world[i]), weight));
+            if (prepared)
+                prepared->EnsureMatrix(s, mat_idx, f.normal >= 0);
+            else
+                Multiply(s.world[mat_idx], s.view, wv_storage);
+            const float *wv = prepared ? prepared->worldview[mat_idx] : wv_storage;
+            if (s.render[136])
+                world = Add(world, Mul(Transform(position, s.world[mat_idx]), weight));
             eye = Add(eye, Mul(Transform(position, wv), weight));
-            normal = Add(normal,
-                         Mul(prepared ? Transform(n, prepared->normals[i]) : TransformNormal(n, wv), weight));
+            if (f.normal >= 0)
+                normal = Add(normal,
+                             Mul(prepared ? Transform(n, prepared->normals[mat_idx]) : TransformNormal(n, wv), weight));
         }
         if (s.render[143])
             normal = Normal(normal);
@@ -229,8 +265,9 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
                     strength = attenuation > 0 ? 1 / attenuation : 1;
                     if (l.type == 2)
                     {
-                        float rho = Dot(Mul(to, -1), dir), outer = std::cos(l.phi * 0.5f),
-                              inner = std::cos(l.theta * 0.5f);
+                        float rho = Dot(Mul(to, -1), dir);
+                        float outer = prepared ? prepared->light_cos_outer[i] : std::cos(l.phi * 0.5f);
+                        float inner = prepared ? prepared->light_cos_inner[i] : std::cos(l.theta * 0.5f);
                         if (rho <= outer)
                             continue;
                         if (rho < inner)
@@ -275,6 +312,22 @@ inline Vertex Convert(const unsigned char *p, const Gpu::VertexLayout &f, const 
     }
     if (f.point_size >= 0)
         memcpy(&o.point_size, p + f.point_size, 4);
+    else if (s.render[154])
+        o.point_size = Float(s.render[154]);
+    if (s.render[157] && !f.transformed)   // D3DRS_POINTSCALEENABLE
+    {
+        const float de = std::sqrt(Dot(eye, eye));
+        const float a = Float(s.render[158]), b = Float(s.render[159]), c = Float(s.render[160]);
+        const float denom = a + b * de + c * de * de;
+        if (denom > 1e-12f)
+            o.point_size = vh * o.point_size * std::sqrt(1.0f / denom);
+    }
+    if (s.render[155] || s.render[166])   // D3DRS_POINTSIZE_MIN / _MAX
+    {
+        const float pmin = s.render[155] ? Float(s.render[155]) : 1.0f;
+        const float pmax = s.render[166] ? Float(s.render[166]) : 64.0f;
+        o.point_size = std::clamp(o.point_size, std::max(pmin, 1.0f), std::max(pmax, std::max(pmin, 1.0f)));
+    }
     for (unsigned stage = 0; stage < texture_stages; ++stage)
     {
         unsigned index = s.stage[stage][11];

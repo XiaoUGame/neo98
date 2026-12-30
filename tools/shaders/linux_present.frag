@@ -1,6 +1,6 @@
 #version 450
 layout(set=0,binding=0) uniform sampler2D picture;
-layout(push_constant) uniform Format { uvec4 maximum; uvec4 canvas; } format;
+layout(push_constant) uniform Format { uvec4 maximum; uvec4 canvas; vec4 color_adj; } format;
 layout(location=0) in vec2 uv;
 layout(location=0) out vec4 color;
 // This runs for every pixel of the screen. Few GPUs divide integers, and
@@ -29,41 +29,53 @@ void main()
 {
     // canvas.zw: the size of the picture on the screen, for the host whose
     // CPU copy counts whole pixels.
+    vec4 out_color;
     if (format.canvas.z == 0u)
     {
-        color = Shown(Pixel(uvec2(uv * vec2(format.canvas.xy))));
-        return;
+        out_color = Shown(Pixel(uvec2(uv * vec2(format.canvas.xy))));
     }
-    // StepAt and Mix of tools/host_kms/scale.h: a pixel across the edge of
-    // two of the guest's is a mixture of both.
-    uvec2 to = format.canvas.zw, from = format.canvas.xy, at = uvec2(uv * vec2(to));
-    uvec2 begin = at * from, first = uvec2(vec2(begin) / vec2(to));
-    // The float is at most one off.
-    first -= uvec2(greaterThan(first * to, begin));
-    first += uvec2(lessThanEqual((first + 1u) * to, begin));
-    uvec2 second = first, part = uvec2(0u);
-    // How far the screen's pixel reaches into the next one of the guest's.
-    ivec2 over = ivec2(begin + from) - ivec2((first + 1u) * to);
-    for (int i = 0; i < 2; ++i)
-        if (from[i] < to[i] && over[i] > 0)
-        {
-            second[i] = first[i] + 1u;
-            part[i] = uint((float(over[i] * 256) + 0.5) / float(from[i]));
-        }
-    vec3 shown = Pixel(first);
-    if (part.x + part.y > 0u)
+    else
     {
-        // Sums of whole numbers below 2^24: exact in a float.
-        vec2 b = vec2(part), a = 256.0 - b;
-        vec3 upper = shown, lower;
-        if (part.x > 0u) upper = (shown * a.x + Pixel(uvec2(second.x, first.y)) * b.x) / 256.0;
-        if (part.y > 0u)
+        // StepAt and Mix of tools/host_kms/scale.h: a pixel across the edge of
+        // two of the guest's is a mixture of both.
+        uvec2 to = format.canvas.zw, from = format.canvas.xy, at = uvec2(uv * vec2(to));
+        uvec2 begin = at * from, first = uvec2(vec2(begin) / vec2(to));
+        // The float is at most one off.
+        first -= uvec2(greaterThan(first * to, begin));
+        first += uvec2(lessThanEqual((first + 1u) * to, begin));
+        uvec2 second = first, part = uvec2(0u);
+        // How far the screen's pixel reaches into the next one of the guest's.
+        ivec2 over = ivec2(begin + from) - ivec2((first + 1u) * to);
+        for (int i = 0; i < 2; ++i)
+            if (from[i] < to[i] && over[i] > 0)
+            {
+                second[i] = first[i] + 1u;
+                part[i] = uint((float(over[i] * 256) + 0.5) / float(from[i]));
+            }
+        vec3 shown = Pixel(first);
+        if (part.x + part.y > 0u)
         {
-            lower = Pixel(uvec2(first.x, second.y));
-            if (part.x > 0u) lower = (lower * a.x + Pixel(second) * b.x) / 256.0;
-            upper = (upper * a.y + lower * b.y) / 256.0;
+            // Sums of whole numbers below 2^24: exact in a float.
+            vec2 b = vec2(part), a = 256.0 - b;
+            vec3 upper = shown, lower;
+            if (part.x > 0u) upper = (shown * a.x + Pixel(uvec2(second.x, first.y)) * b.x) / 256.0;
+            if (part.y > 0u)
+            {
+                lower = Pixel(uvec2(first.x, second.y));
+                if (part.x > 0u) lower = (lower * a.x + Pixel(second) * b.x) / 256.0;
+                upper = (upper * a.y + lower * b.y) / 256.0;
+            }
+            shown = floor(upper + 0.5);
         }
-        shown = floor(upper + 0.5);
+        out_color = Shown(shown);
     }
-    color = Shown(shown);
+    vec3 rgb = out_color.rgb;
+    float gamma = format.color_adj.x;
+    float brightness = format.color_adj.y;
+    float contrast = format.color_adj.z;
+    if (gamma > 0.0 && (abs(gamma - 1.0) > 0.001 || abs(brightness) > 0.001 || abs(contrast - 1.0) > 0.001)) {
+        rgb = (rgb - 0.5) * contrast + 0.5 + brightness;
+        rgb = pow(clamp(rgb, 0.0, 1.0), vec3(1.0 / gamma));
+    }
+    color = vec4(clamp(rgb, 0.0, 1.0), 1.0);
 }
