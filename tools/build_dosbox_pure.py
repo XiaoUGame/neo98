@@ -2465,10 +2465,12 @@ RESUME_COMPAT_EXTRA = {
 # - 0.2.43: the CD of a CUE sheet or an NRG image is another way to read a
 #   drive, and the player of the CD music is in every state as before. Deleting
 #   with a wildcard keeps an unlink error in a local variable and reports it
-#   through LfnFail.
+#   through LfnFail. Code only: the range of the mouse in text screens, Break
+#   and Ctrl+C, names of devices behind a path, INT 2Fh 1213h and 1684h, and
+#   the console of a Windows program, during which no state is saved.
 COMPATIBLE_KEYS = {
-    'LINUXKEY': 'fbe7d185adee', # Linux, 0.2.38
-    'MACKEY': '7730e2d0f87a', # macOS, 0.2.38
+    'dd4dd87af7bb': 'fbe7d185adee', # Linux, 0.2.38
+    'df51cc90ff91': '7730e2d0f87a', # macOS, 0.2.38
 }
 
 
