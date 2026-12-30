@@ -38,10 +38,11 @@ inline const char *FromSdl(std::string &detail)
     const unsigned right_of_zero = unsigned(SDL_GetKeyFromScancode(SDL_SCANCODE_MINUS));
     const unsigned right_of_l = unsigned(SDL_GetKeyFromScancode(SDL_SCANCODE_SEMICOLON));
     const unsigned left_of_backspace = unsigned(SDL_GetKeyFromScancode(SDL_SCANCODE_EQUALS));
+    const unsigned left_of_return = unsigned(SDL_GetKeyFromScancode(SDL_SCANCODE_BACKSLASH));
     char text[96];
-    snprintf(text, sizeof text, "%s keys %x %x %x %x", driver, right_of_t, right_of_zero, right_of_l, left_of_backspace);
+    snprintf(text, sizeof text, "%s keys %x %x %x %x %x", driver, right_of_t, right_of_zero, right_of_l, left_of_backspace, left_of_return);
     detail = text;
-    return FromKeys(right_of_t, right_of_zero, right_of_l, left_of_backspace);
+    return FromKeys(right_of_t, right_of_zero, right_of_l, left_of_backspace, left_of_return);
 #endif
 }
 
@@ -93,7 +94,7 @@ inline Choice Ask(bool registry)
     const char *named_text = getenv("NEO98_KEYMAP");
     const char *named = Named(named_text);
     if (named_text && *named_text && !named)
-        fprintf(stderr, "NEO98 HOST keyboard map %s is not one of DE, US, ES, LA and NO; the host's layout decides\n", named_text);
+        fprintf(stderr, "NEO98 HOST keyboard map %s is not one of DE, US, ES, LA, NO and FR; the host's layout decides\n", named_text);
     std::string session_detail, system_detail, windows_detail;
     const char *session = FromSdl(session_detail);
     const char *system = FromSystem("", system_detail);
