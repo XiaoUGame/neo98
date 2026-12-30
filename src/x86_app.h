@@ -29,6 +29,7 @@
 #include "win98_default_locale.h"
 #include "win98_crt_multibyte.h"
 #include "win98_system_locale.h"
+#include "win98_dos_country.h"
 #include "win98_path_family.h"
 #include "win98_shell_dragdrop.h"
 #include "win98_shell_pif.h"
@@ -2342,6 +2343,11 @@ private:
     // DOS's country tables in the first megabyte (src/ne_loader.cpp).
     enum : unsigned { DosCollateAddress = 0x0600, DosUpperAddress = 0x0710, DosCaseMapAddress = 0x07a0 };
     bool Win16DosCountry();
+    // The country and the code page of DOS, COUNTRY= of CONFIG.SYS: 1 and 437
+    // without it (src/win98_dos_country.h).
+    const Win98DosCountry::Table &DosCountry();
+    unsigned DosCountryPage();
+    unsigned DosCountryNumber();
     bool Win16DosCaseMap(unsigned segment, unsigned offset, unsigned &ax);
     unsigned Win16FindLibrary(const char *module, char (&full)[260], unsigned char *&bytes,
                               unsigned &length);
@@ -3245,6 +3251,8 @@ private:
     // directory, and IsValidCodePage.
     bool CodePageFile(unsigned page, char *out, unsigned capacity);
     const Win98Nls::Table *DriveCodePage(unsigned page);
+    // The table of any single-byte code page of the installation, or null.
+    const Win98Nls::Table *CodePageTable(unsigned page);
     bool ValidCodePage(unsigned page);
     const char *LocaleValue(unsigned,unsigned);
     const char *LocaleOverride(unsigned,unsigned);
@@ -3714,6 +3722,7 @@ private:
     bool DeliverApcs();
     unsigned KeyboardLayoutApi(ApiName, const unsigned *);
     struct KeyboardLayoutEnvironment;
+    static unsigned KeyboardAnswer(unsigned thread, User::KeyboardQuestion, unsigned language);
     Win98KeyboardLayout::State keyboard_layout_state{1,1,0,0,{{0x04090409,1,0}}};
     struct ThreadControlEnvironment;
     unsigned ThreadControlApi(ApiName, const unsigned *);
@@ -4900,6 +4909,7 @@ private:
     // there after the clipboard closed.
     void ServeHostClipboard();
     void PublishClipboard();
+    Win98Nls::Table ClipboardPage(bool oem);
     void RenderHostClipboard(unsigned format);
     unsigned ClipboardAtom(unsigned, unsigned, unsigned char *, unsigned);
     static unsigned system_brushes[32];

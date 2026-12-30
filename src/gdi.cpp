@@ -1546,6 +1546,17 @@ bool UpdateColors(HDC handle)
     return true;
 }
 COLORREF GetPixel(HDC h,int x,int y){return PixelAccess(0,h,x,y,0,nullptr);}
+COLORREF BitmapPixel(HDC memory,HBITMAP bitmap,int x,int y)
+{
+    auto *c=DC(memory);
+    const auto handle=FullHandle(bitmap);
+    if(!c||!c->memory_dc||!Find(handle,BitmapObject))return ~0u;
+    const auto kept=c->current.bitmap;
+    c->current.bitmap=handle;
+    const COLORREF color=PixelAccess(0,memory,x,y,0,nullptr);
+    c->current.bitmap=kept;
+    return color;
+}
 
 HBRUSH CreateDibPatternBrush(const unsigned char *dib, unsigned size, unsigned usage)
 {

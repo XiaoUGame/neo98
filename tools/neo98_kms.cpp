@@ -149,7 +149,6 @@ int main(int argc, char **argv)
     struct DirectEnd { decltype(leave_direct) &leave; ~DirectEnd() { leave(); } } direct_end{leave_direct};
 #endif
 
-    const unsigned language = HostKeymap::Language();
     unsigned modifiers = 0, buttons = 0;
     bool numlock = true, running = true;
     double pointer_x = 0, pointer_y = 0;
@@ -178,6 +177,7 @@ int main(int argc, char **argv)
         if (usage == 0x53 && down) numlock = !numlock;
         // Ctrl+Alt+Backspace ends NEO98, there is no window to close.
         if (down && usage == 0x2a && (modifiers & 0x11) && (modifiers & 0x44)) { running = false; return; }
+        const unsigned language = HostKeymap::Language();
         unsigned usb = modifiers;
         if (language != 0x409 && (modifiers & 64)) usb |= 1;
         session.app->KeyboardModifiers(usb);
@@ -350,7 +350,7 @@ int main(int argc, char **argv)
 #endif
         const bool idle = session.app->Pump(8) == X86::Application::Idle;
         render(false);
-        if (!script.Pump(*session.app, language, shot)) running = false;
+        if (!script.Pump(*session.app, HostKeymap::Language(), shot)) running = false;
         unsigned flags = 0, code = 0;
         if (session_end.requested || X86::Application::SessionCommitted(flags, code)) running = false;
         if (options.seconds && std::chrono::steady_clock::now() - start >= std::chrono::seconds(options.seconds)) { expired = true; break; }

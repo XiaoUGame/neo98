@@ -52,10 +52,22 @@ class DirectSetupTest(unittest.TestCase):
                 self.assertEqual(str(result), 'QEMU setup')
                 direct.assert_not_called(); qemu.assert_called_once()
 
-    def test_qemu_for_the_cd_of_a_shop(self):
+    def test_the_cd_of_a_shop_too_and_qemu_for_another_kind(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, direct, _, qemu = self.setup(temporary, product='1')
+            self.assertEqual(result, 0); direct.assert_called_once(); qemu.assert_not_called()
+        with tempfile.TemporaryDirectory() as temporary:
+            result, direct, _, qemu = self.setup(temporary, product='5')
             self.assertEqual(str(result), 'QEMU setup'); direct.assert_not_called(); qemu.assert_called_once()
+
+    def test_no_qemu_for_the_russian_cd(self):
+        # Its pages cannot be read there: the reason is the answer, not a setup that waits for ever.
+        with patch.dict(RECORD, language='RU'):
+            for options in ({'installed': RuntimeError('stopped')}, {'cli': None}, {'qemu': True}):
+                with tempfile.TemporaryDirectory() as temporary:
+                    result, _, finish, qemu = self.setup(temporary, **options)
+                    self.assertIsInstance(result, RuntimeError); self.assertNotEqual(str(result), 'QEMU setup')
+                    finish.assert_not_called(); qemu.assert_not_called()
 
     def test_qemu_after_a_failure(self):
         with tempfile.TemporaryDirectory() as temporary:
