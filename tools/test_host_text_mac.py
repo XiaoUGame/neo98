@@ -52,7 +52,7 @@ def main():
     # becomes the line above the progress bar.
     said = re.findall(r'message:"([^"]+)"\]', (TOOLS / 'host_setup.mm').read_text())
     said += [*setup_win98.MILESTONES.values(),
-             *(label for language in setup_win98.LANGUAGES.values() for *_, label in language['dialogs'])]
+             *(label for language in setup_win98.LANGUAGES.values() for *_, label in language.get('dialogs', ()))]   # no QEMU for the Russian CD
     for name in ('direct_setup.py', 'direct_setup/install.py'):   # the steps of the setup without QEMU
         steps = re.findall(r'''progress\.step\(\d+, \d+, (?:'([^']+)'|"([^"]+)")''', (TOOLS / name).read_text())
         assert steps, name
