@@ -2190,6 +2190,14 @@ class Vulkan final : public Gpu::Backend
         stand = {};
         return false;
     }
+    float screen_gamma = 1;
+    void SetGamma(float gamma)
+    {
+        if (screen_gamma == gamma) return;
+        // Another gamma is another picture.
+        screen_gamma = gamma;
+        color_serial = ++serials, spare.serial = ++serials;
+    }
     unsigned long long PictureSerial(const unsigned char *bits) const
     {
         bits = Shown(bits);
@@ -2219,7 +2227,7 @@ class Vulkan final : public Gpu::Backend
     bool Show(const unsigned char *bits, bool append, int canvas_width, int canvas_height, Record &&record,
               VkSemaphore available, VkSemaphore finished)
     {
-        const float gamma = bits && bits == stand.screen ? stand.gamma : 1;
+        const float gamma = screen_gamma * (bits && bits == stand.screen ? stand.gamma : 1);
         bits = Shown(bits);
         if (append)
         {
@@ -2572,6 +2580,10 @@ void Detach() { if (installed) installed->Detach(); }
 bool CanPresent(const unsigned char *bits)
 {
     return installed && installed->CanScanout(bits);
+}
+void SetGamma(float gamma)
+{
+    if (installed) installed->SetGamma(gamma);
 }
 bool Present(const unsigned char *bits, int width, int height, int canvas_width, int canvas_height)
 {

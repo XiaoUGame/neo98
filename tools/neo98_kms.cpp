@@ -138,13 +138,14 @@ int main(int argc, char **argv)
         if (!direct) return;
         direct = false;
         User::SetHostScanoutProvider(nullptr, nullptr);
+        User::SetHostGammaProvider(nullptr);
         HostVulkan::Detach();
     };
     if (direct)
         User::SetHostScanoutProvider(nullptr, [](void *, const unsigned char *bits, bool read) {
             if (read) { HostVulkan::ReadScanout(bits); return true; }
             return HostVulkan::CanPresent(bits);
-        });
+        }), User::SetHostGammaProvider(HostVulkan::SetGamma);
     struct DirectEnd { decltype(leave_direct) &leave; ~DirectEnd() { leave(); } } direct_end{leave_direct};
 #endif
 

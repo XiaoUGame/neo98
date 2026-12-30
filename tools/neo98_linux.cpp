@@ -558,11 +558,14 @@ int main(int argc, char **argv)
     }
     bool scanout_enabled = vulkan_desktop;
     if (vulkan_desktop)
+    {
         User::SetHostScanoutProvider(&scanout_enabled, [](void *context, const unsigned char *bits, bool read) {
             if (read) { HostVulkan::ReadScanout(bits); return true; }
             return *static_cast<bool *>(context) && HostVulkan::CanPresent(bits);
         });
-    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); HostVulkan::Detach(); } } vulkan_end;
+        User::SetHostGammaProvider(HostVulkan::SetGamma);
+    }
+    struct VulkanEnd { ~VulkanEnd() { User::SetHostScanoutProvider(nullptr, nullptr); User::SetHostGammaProvider(nullptr); HostVulkan::Detach(); } } vulkan_end;
 #endif
 #ifdef NEO98_WITH_HOST_MEDIA
     media.show_screen = [](unsigned to) { LinuxGtk::Yield(to == HM_SCREEN_KODI); };
@@ -2409,6 +2412,7 @@ int main(int argc, char **argv)
                 fprintf(stderr, "NEO98 Vulkan presentation leaves for Kodi's video\n");
                 scanout_enabled = vulkan_desktop = false;
                 User::SetHostScanoutProvider(nullptr, nullptr);
+                User::SetHostGammaProvider(nullptr);
                 HostVulkan::Detach();
                 display_dirty = true;
             }
@@ -2440,6 +2444,7 @@ int main(int argc, char **argv)
                     fprintf(stderr, "NEO98 Vulkan presentation falls back to CPU image\n");
                     scanout_enabled = vulkan_desktop = false;
                     User::SetHostScanoutProvider(nullptr, nullptr);
+                    User::SetHostGammaProvider(nullptr);
                     HostVulkan::Detach();
                 }
             }
