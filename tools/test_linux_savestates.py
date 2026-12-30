@@ -147,6 +147,10 @@ int main(int argc, char **argv) {
     assert machine[:4] == b'A98Z', machine[:4]
     machine = zlib.decompress(machine[12:])
     assert b'__ZZN3X8611Application' in machine and b'__ZZ4mainEN' not in machine, 'the state names a lambda of main()'
+    # It names the static objects of main() too. They have to stay in main() and
+    # keep their names, or no state of an older NEO98 loads any more.
+    for name in (b'__ZZ4mainE9clipboard', b'__ZZ4mainE11session_end'):
+        assert name in binary.with_name('neo98-host.layout').read_bytes(), f'{name.decode()} is gone: older states name it'
     # Capture the actual GTK list, restricted to this process's windows.
     from linux_x11_test import X11
     x = X11()
