@@ -8832,15 +8832,26 @@ unsigned Application::Api(ApiName name, const unsigned *a)
     API(lstrcmpA)
     API(lstrcmpiA)
     {
-        // KERNEL32/: compare directly from guest memory.
-        // Valid strings have no staging-buffer length limit. The SBCS
-        // insensitive branch folds ASCII to uppercase before comparison.
+        // KERNEL32 answers CompareStringA of the system's locale less 2: a small
+        // letter comes before its capital, a hyphen counts last. SETUPAPI finds
+        // the sections and keys of an INF only in that order. No string is error
+        // 87 and -2, and one that cannot be read -1.
         const bool insensitive=API_IS(name,"lstrcmpiA");
-        if(!a[0]||!a[1])return a[0]?1:a[1]?~0u:0;
+        if(!a[0]||!a[1]){last_error=87;return ~1u;}
+        if(InitializeNls()){
+            const unsigned compare[]={system_locale.system,insensitive?1u:0u,a[0],~0u,a[1],~0u};
+            bool fault=false;
+            const unsigned order=CompareStringApi(compare,&fault);
+            if(state==Failed)return 0;
+            if(fault){last_error=87;return ~0u;}
+            return order-2;
+        }
+        // Before the tables are loaded KERNEL32 compares the bytes, the
+        // insensitive one with a to z as capitals.
         unsigned x=a[0],y=a[1];
         for (;;) {
             unsigned char left=0,right=0;
-            if(!Read(x,&left,1)||!Read(y,&right,1))return 0;
+            if(!Read(x,&left,1)||!Read(y,&right,1)){last_error=87;return ~0u;}
             if(insensitive){
                 if(left>='a'&&left<='z')left-=32;
                 if(right>='a'&&right<='z')right-=32;

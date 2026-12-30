@@ -3347,7 +3347,8 @@ private:
     struct CharacterTypeEnvironment;
     unsigned StringTypeApi(const unsigned *args);
     unsigned CharacterCaseApi(ApiName,const unsigned*);
-    unsigned CompareStringApi(const unsigned*);
+    // fault: for lstrcmp, whose original catches a string that cannot be read.
+    unsigned CompareStringApi(const unsigned*, bool *fault = nullptr);
     unsigned CharacterApi(unsigned, const unsigned *);
     unsigned WideStringApi(ApiName, const unsigned *);
     struct FindEnvironment;
