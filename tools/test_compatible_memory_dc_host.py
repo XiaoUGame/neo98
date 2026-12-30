@@ -5,7 +5,8 @@
 CreateCompatibleBitmap gave a bitmap the colours of the display only when it
 was made for a DC of the screen. COMCTL32 makes its toolbar strips for a
 memory DC, StretchDIBits refused them, and the buttons of the Open dialog
-stayed black in 256 colours.
+stayed black in 256 colours. A bitmap of CreateBitmapIndirect had none either:
+the masks of the toolbars were empty, and disabled buttons grey squares.
 
     build/analysis-venv/bin/python tools/test_compatible_memory_dc_host.py [--no-build]
 """
@@ -24,7 +25,8 @@ import neo98  # noqa: E402
 import shell_fixture  # noqa: E402
 from native_app import build_host  # noqa: E402
 
-EXPECTED = {'mode': '0', 'depth': '8', 'mono': '1', 'color': '8', 'dib': '1,0000ff,ff0000'}
+EXPECTED = {'mode': '0', 'depth': '8', 'mono': '1', 'color': '8', 'dib': '1,0000ff,ff0000',
+            'mask': 'ffffff,000000'}
 
 
 def main():

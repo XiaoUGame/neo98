@@ -8,6 +8,8 @@
  *   mono=bits per pixel of a bitmap for a new memory DC
  *   color=bits per pixel of a bitmap for a memory DC with a color bitmap
  *   dib=rows StretchDIBits answered,pixel 0,pixel 1
+ *   mask=pixels 0 and 1 of a monochrome copy with a red background, made from
+ *        a copy of that bitmap by CreateBitmapIndirect
  */
 #include <windows.h>
 
@@ -42,7 +44,8 @@ void mainCRTStartup(void)
     char text[100];
     DEVMODEA mode;
     HDC screen, first, second;
-    HBITMAP color, strip;
+    HBITMAP color, strip, copy, mask;
+    BITMAP shape;
     struct { BITMAPINFOHEADER header; RGBQUAD colors[16]; } info;
     static const DWORD row[1] = {0x00000021}; /* indexes 2 and 1 */
     int rows;
@@ -79,6 +82,17 @@ void mainCRTStartup(void)
     info.colors[2].rgbRed = 255;
     rows = StretchDIBits(second, 0, 0, 2, 1, 0, 0, 2, 1, row, (BITMAPINFO *)&info, DIB_RGB_COLORS, SRCCOPY);
     wsprintfA(text, "dib=%d,%06lx,%06lx", rows, GetPixel(second, 0, 0), GetPixel(second, 1, 0));
+    line(text);
+    GetObjectA(strip, sizeof shape, &shape);
+    shape.bmBits = 0;
+    copy = CreateBitmapIndirect(&shape);
+    mask = CreateBitmap(8, 1, 1, 1, 0);
+    SelectObject(first, copy);
+    BitBlt(first, 0, 0, 8, 1, second, 0, 0, SRCCOPY);
+    SetBkColor(first, RGB(255, 0, 0));
+    SelectObject(second, mask);
+    BitBlt(second, 0, 0, 8, 1, first, 0, 0, SRCCOPY);
+    wsprintfA(text, "mask=%06lx,%06lx", GetPixel(second, 0, 0), GetPixel(second, 1, 0));
     line(text);
     ChangeDisplaySettingsA(0, 0);
     CloseHandle(out);
