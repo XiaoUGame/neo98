@@ -265,9 +265,10 @@ bool Store::Sealed(U node) const
     const U drive = DriveOf(node);
     return drive < 26 && volumes[drive].backend && !volumes[drive].writable;
 }
-bool Store::Drive(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return i < 26 && volumes[i].root != Invalid; }
-U Store::DriveMask() const { U mask = 0; for (U i = 0; i < 26; ++i) if (volumes[i].root != Invalid) mask |= 1u << i; return mask; }
-U Store::DriveType(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return i < 26 && volumes[i].root != Invalid ? volumes[i].type : 1; }
+// The letter of a share that Windows only knows by its name is no drive.
+bool Store::Drive(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return i < 26 && volumes[i].root != Invalid && !Volume::Hidden(letter); }
+U Store::DriveMask() const { U mask = 0; for (U i = 0; i < 26; ++i) if (volumes[i].root != Invalid && !Volume::Hidden(char('A' + i))) mask |= 1u << i; return mask; }
+U Store::DriveType(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return Drive(letter) ? volumes[i].type : 1; }
 const char *Store::DriveLabel(char letter) const
 {
     const U i = Fold((unsigned char)letter) - 'A';
@@ -310,7 +311,7 @@ void Store::DriveSpace(char letter, unsigned long long &total, unsigned long lon
 bool Store::Ready(char letter) const
 {
     const U i = Fold((unsigned char)letter) - 'A';
-    return i < 26 && volumes[i].root != Invalid && volumes[i].present;
+    return Drive(letter) && volumes[i].present;
 }
 U Store::ChangeMedium(char letter)
 {
@@ -364,8 +365,6 @@ U Store::ChangeMedium(char letter)
         root.used = true;
         root.attributes = 16;
         root.identity = next_identity++;
-        root.name[0] = char('A' + i);
-        root.name[1] = ':';
         volume.root = node;
     }
     else
@@ -374,6 +373,7 @@ U Store::ChangeMedium(char letter)
         nodes[volume.root].populated = false;
         nodes[volume.root].identity = next_identity++;
     }
+    NameRoot(i);
     auto *backend = Volume::Mounted(letter);
     volume.backend = backend;
     volume.type = Volume::Type(letter);
@@ -382,6 +382,39 @@ U Store::ChangeMedium(char letter)
     volume.live = backend && backend->Volatile();
     Notify(volume.root, ChangeFileName | ChangeDirName);
     return 0;
+}
+// What the paths of a drive begin with: its letter, or for a share without
+// one "\\\\SERVER\\SHARE".
+void Store::NameRoot(U drive)
+{
+    const char letter = char('A' + drive);
+    auto &root = nodes[volumes[drive].root];
+    memset(root.name, 0, sizeof root.name);
+    if (Volume::Hidden(letter))
+        strcpy(root.name, Volume::Remote(letter));
+    else
+        root.name[0] = letter, root.name[1] = ':';
+}
+bool Store::MoveDrive(char from, char to)
+{
+    const U old = Fold((unsigned char)from) - 'A', now = Fold((unsigned char)to) - 'A';
+    if (old >= 26 || now >= 26 || old == 2 || now == 2 || volumes[old].root == Invalid || (old != now && volumes[now].root != Invalid))
+        return false;
+    if (old != now)
+    {
+        volumes[now] = volumes[old];
+        volumes[old] = Drives{};
+    }
+    NameRoot(now);
+    return true;
+}
+bool Store::Busy(char letter) const
+{
+    const U drive = Fold((unsigned char)letter) - 'A';
+    for (const auto &h : handles)
+        if (h.owner && h.node != Invalid && DriveOf(h.node) == drive)
+            return true;
+    return false;
 }
 const char *Store::DriveDescription(char letter) const
 {
@@ -404,18 +437,19 @@ bool Store::Path(U node, char (&out)[260]) const
     }
     if (count == 64)
         return false;
-    out[0] = nodes[root].name[0];
-    out[1] = ':';
-    out[2] = '\\';
-    out[3] = 0;
-    U end = 3;
+    U end = strlen(nodes[root].name);
+    memcpy(out, nodes[root].name, end + 1);
+    // The root of a drive ends in a backslash, the one of a share does not.
+    if (out[1] == ':')
+        out[end++] = '\\', out[end] = 0;
     while (count)
     {
         const char *part = parts[--count];
         const U size = strlen(part);
-        if (end + (end > 3) + size >= 260)
+        const bool slash = out[end - 1] != '\\';
+        if (end + slash + size >= 260)
             return false;
-        if (end > 3)
+        if (slash)
             out[end++] = '\\';
         memcpy(out + end, part, size + 1);
         end += size;
@@ -540,7 +574,7 @@ void Store::Fill(U directory) const
 }
 void Store::Populate(U directory) const
 {
-    if (directory >= capacity || !nodes[directory].used || nodes[directory].populated)
+    if (directory >= capacity || !nodes[directory].used || nodes[directory].populated || !(nodes[directory].attributes & 16))
         return;
     nodes[directory].populated = true;
     Fill(directory);
@@ -699,19 +733,32 @@ U Store::Child(U parent, const char *name) const
 }
 U Store::Lookup(const char *path, U &node) const
 {
-    if (!path || path[1] != ':' || path[2] != '\\')
+    // "\\\\SERVER\\SHARE\\...": the share has a letter in the table of the
+    // drives, though Windows does not see it.
+    U start = 3;
+    char letter = path ? path[0] : 0;
+    if (letter == '\\')
+    {
+        if (!(start = Volume::ShareLength(path)) || !Volume::FindShare)
+            return 3;
+        if (const U error = Volume::FindShare(path, letter))
+            return error;
+        if (path[start])
+            ++start;
+    }
+    else if (!path || path[1] != ':' || path[2] != '\\')
         return 3;
     // A path on a drive that does not exist is a path that is not found, as
     // the file functions of Windows 95 and 98 answer; only the calls that
     // take a drive (GetDiskFreeSpace, the IOCTLs of DOS) say "invalid drive".
-    const U drive = Fold((unsigned char)path[0]) - 'A';
-    if (drive >= 26 || volumes[drive].root == Invalid)
+    const U drive = Fold((unsigned char)letter) - 'A';
+    if (drive >= 26 || volumes[drive].root == Invalid || (path[0] != '\\' && Volume::Hidden(letter)))
         return 3;
     // An empty CD-ROM drive: ERROR_NOT_READY, for the root as for any path.
     if (!volumes[drive].present)
         return 21;
     node = volumes[drive].root;
-    for (const char *p = path + 3; *p;)
+    for (const char *p = path + start; *p;)
     {
         if (!(nodes[node].attributes & 16))
             return 3;
@@ -1288,10 +1335,36 @@ U Session::FullPath(const char *path, char (&out)[260]) const
     char input[520], base[260];
     const char *p = path;
     bool slash = *p == '\\' || *p == '/';
-    if (slash && (p[1] == '\\' || p[1] == '/'))
-        return 120; // No network namespace or device paths.
+    // What ".." does not leave: "C:" or "\\\\SERVER\\SHARE".
+    char top[Volume::RemoteCapacity];
+    const bool named = slash && (p[1] == '\\' || p[1] == '/');
+    if (named)
+    {
+        // The name of a share. Device paths are none of the file service.
+        if (!Volume::FindShare || p[2] == '.' || p[2] == '?')
+            return 120;
+        for (U i = 0; i <= length; ++i)
+            input[i] = path[i] == '/' ? '\\' : path[i];
+        const U share = Volume::ShareLength(input);
+        if (!share)
+            return 53; // ERROR_BAD_NETPATH: a server alone is no folder
+        for (U i = 2; i < share; ++i)
+            if ((unsigned char)input[i] < 32 || strchr(":\"*?<>|", input[i]))
+                return 123;
+        memcpy(top, input, share);
+        top[share] = 0;
+        p += share;
+    }
+    else if (p[1] != ':' && current[0] == '\\')
+    {
+        const U share = Volume::ShareLength(current);
+        memcpy(top, current, share);
+        top[share] = 0;
+    }
+    else
+        top[0] = 0;
     char letter = current[0];
-    if (p[1] == ':')
+    if (!*top && p[1] == ':')
     {
         letter = char(Fold((unsigned char)p[0]));
         if (!store.Drive(letter))
@@ -1299,12 +1372,16 @@ U Session::FullPath(const char *path, char (&out)[260]) const
         p += 2;
         slash = *p == '\\' || *p == '/';
     }
-    if (slash)
+    if (!*top)
     {
-        base[0] = letter;
-        base[1] = ':';
-        base[2] = 0;
+        top[0] = letter;
+        top[1] = ':';
+        top[2] = 0;
     }
+    if (slash)
+        strcpy(base, top);
+    else if (letter == '\\')
+        strcpy(base, current);
     else
         Directory(letter, base);
     strcpy(input, base);
@@ -1312,12 +1389,13 @@ U Session::FullPath(const char *path, char (&out)[260]) const
     if (!slash && input[n - 1] != '\\')
         input[n++] = '\\';
     strcpy(input + n, p);
-    out[0] = letter;
-    out[1] = ':';
-    out[2] = '\\';
-    out[3] = 0;
-    U end = 3;
-    for (p = input + 2; *p;)
+    U end = strlen(top);
+    memcpy(out, top, end + 1);
+    p = input + end;
+    if (*top != '\\')
+        out[end++] = '\\', out[end] = 0;
+    const U root = end;
+    while (*p)
     {
         while (*p == '\\' || *p == '/')
             ++p;
@@ -1339,7 +1417,7 @@ U Session::FullPath(const char *path, char (&out)[260]) const
             continue;
         if (!strcmp(part, ".."))
         {
-            while (end > 3 && out[--end] != '\\')
+            while (end > root && out[--end] != '\\')
             {
             }
             out[end] = 0;
@@ -1351,9 +1429,10 @@ U Session::FullPath(const char *path, char (&out)[260]) const
             return 123;
         if (Device(part))
             return 120;
-        if (end + (end > 3) + size >= 260)
+        const bool divided = out[end - 1] != '\\';
+        if (end + divided + size >= 260)
             return 206;
-        if (end > 3)
+        if (divided)
             out[end++] = '\\';
         memcpy(out + end, part, size + 1);
         end += size;

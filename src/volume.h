@@ -90,4 +90,24 @@ bool Exists(char letter);
 U Type(char letter);
 bool Writable(char letter);
 void Clear();
+// A shared folder of a file server (src/network_shares.h) stands under a
+// letter of this table as well. A path names it "\\\\SERVER\\SHARE\\..."
+// or, when a person connected a drive letter to it, with that letter. A share
+// that is only used by its name takes a letter from the end of the alphabet
+// that Windows does not see: it is hidden, and moves away when the letter is
+// wanted for a drive.
+constexpr U RemoteCapacity = 148; // two backslashes, 63, a backslash, 80
+// "\\\\SERVER\\SHARE" of the letter, or an empty text for every other drive.
+const char *Remote(char letter);
+bool Hidden(char letter);
+void SetRemote(char letter, const char *name, bool hidden);
+// The letter a provider is mounted under, 0 for none.
+char LetterOf(const Backend *);
+// The two questions of the file store to src/network_shares.cpp; unset, a
+// name with two backslashes is no file. FindShare answers the letter of the
+// share a path begins with, and connects to it when it has to.
+extern U (*FindShare)(const char *name, char &letter);
+extern void (*MakeRoom)(char letter);
+// The length of "\\\\SERVER\\SHARE" at the start of a path, 0 when it has none.
+U ShareLength(const char *path);
 } // namespace Volume

@@ -108,6 +108,11 @@ class Store
     // a disc, no disc, or no drive at all. Observers see the root change.
     // C: cannot change. Returns 0 or a Win32 error.
     U ChangeMedium(char letter);
+    // A drive that a letter less stands for: the share of a server that made
+    // room (src/network_shares.cpp). Its open files stay open.
+    bool MoveDrive(char from, char to);
+    // Whether a file of the drive is open, or one of its folders watched.
+    bool Busy(char letter) const;
     // Pushes everything the mounted providers still hold in memory out.
     void Flush();
     // After a saved state was loaded: the providers hold the open files again.
@@ -185,6 +190,7 @@ class Store
     // A mounted read-only medium such as the CD-ROM drive.
     bool Sealed(U node) const;
     U DriveOf(U node) const;
+    void NameRoot(U drive);
     U Adopt(U parent, const char *name) const;
     void Fill(U directory) const;
     // Copy-on-write: make the node's bytes live in the writable provider.
