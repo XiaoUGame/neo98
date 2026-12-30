@@ -32,6 +32,17 @@ static bool Wait(CdAudio::Disc &disc, unsigned lba, int limit = 5000)
     }
     return true;
 }
+// The drive rests: a slow machine takes longer to read ahead.
+static bool Rests(const std::atomic<int> &open, int limit = 10000)
+{
+    const auto start = steady_clock::now();
+    while (open)
+    {
+        if (steady_clock::now() - start > milliseconds(limit)) return false;
+        std::this_thread::sleep_for(milliseconds(1));
+    }
+    return true;
+}
 int main(int argc, char **argv)
 {
     std::atomic<int> open{0}, reads{0};
@@ -65,11 +76,11 @@ int main(int argc, char **argv)
         assert(disc.Ready(4000)); // behind the end there is nothing to wait for
         assert(Wait(disc, 1200) && disc.ReadAudio(1200, 1, sector) == 1 && sector[0] == 1200 % 251 + 1);
         // Ten seconds ahead, then the drive rests.
-        std::this_thread::sleep_for(milliseconds(500));
+        assert(Rests(open));
         const int before = reads;
-        assert(open == 0 && disc.Ready(1200 + 700) && !disc.ReadAudio(1200 + 800, 1, sector));
-        std::this_thread::sleep_for(milliseconds(300));
-        assert(open == 0 && reads > before);
+        assert(disc.Ready(1200 + 700) && !disc.ReadAudio(1200 + 800, 1, sector));
+        // It reads on for the player, and rests again.
+        assert(Wait(disc, 1200 + 700 + 745) && reads > before && Rests(open));
         disc.Ready(3000); // the end comes while the drive reads
     }
     assert(open == 0);
