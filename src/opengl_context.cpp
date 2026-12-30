@@ -3871,7 +3871,7 @@ unsigned Context::Call(unsigned slot, const unsigned *args, Guest &guest)
                 {
                     // Repack into alignment 1 without skips.
                     std::vector<unsigned char> repacked;
-                    const int w_ = slot == S::Bitmap || slot == S::DrawPixels ? int(args[0]) : int(args[3]);
+                    const int w_ = slot == S::Bitmap || slot == S::DrawPixels ? int(args[0]) : int(args[slot == S::TexSubImage2D ? 4 : 3]);
                     const int h_ = slot == S::Bitmap || slot == S::DrawPixels ? int(args[1]) : slot == S::TexImage2D || slot == S::TexSubImage2D ? int(args[slot == S::TexImage2D ? 4 : 5]) : 1;
                     const U fmt = slot == S::Bitmap ? E::ColorIndex : slot == S::DrawPixels ? args[2] : slot == S::TexImage1D ? args[5] : slot == S::TexImage2D ? args[6] : slot == S::TexSubImage1D ? args[4] : args[6];
                     const U type = slot == S::Bitmap ? E::Bitmap : slot == S::DrawPixels ? args[3] : slot == S::TexImage1D ? args[6] : slot == S::TexImage2D ? args[7] : slot == S::TexSubImage1D ? args[5] : args[7];
