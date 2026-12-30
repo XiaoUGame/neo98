@@ -65,7 +65,7 @@ inline int MonitorOf(const Rect &r, const Rect *old_monitors, unsigned count, in
     }
     return best;
 }
-// USER 9:2C70: whether the window covers the whole monitor.
+// Whether the window covers the whole monitor, as USER asks it.
 inline bool Covers(const Rect &window, const Rect &monitor)
 {
     return W(window.left) <= W(monitor.left) && W(window.top) <= W(monitor.top) &&
