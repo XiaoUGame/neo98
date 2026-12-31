@@ -391,6 +391,8 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Neo98 copia la instalación. El original no cambia.",
         @"This usually takes 2 to 4 minutes." :
             @"Suele tardar de 2 a 4 minutos.",
+        @"On an Intel Mac this can take 15 minutes." :
+            @"En un Mac con Intel puede tardar 15 minutos.",
         @"Windows Setup will restart several times." :
             @"El instalador de Windows se reiniciará varias veces.",
         @"Windows 98 SE image, choose a file or drop it here:" :
@@ -918,6 +920,8 @@ inline NSDictionary<NSString *, NSString *> *FrenchTexts()
             @"Neo98 copie l’installation. L’original ne change pas.",
         @"This usually takes 2 to 4 minutes." :
             @"Cela prend en général 2 à 4 minutes.",
+        @"On an Intel Mac this can take 15 minutes." :
+            @"Sur un Mac Intel, cela peut prendre 15 minutes.",
         @"Windows Setup will restart several times." :
             @"Le programme d’installation de Windows redémarrera plusieurs fois.",
         @"Windows 98 SE image, choose a file or drop it here:" :

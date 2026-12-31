@@ -67,9 +67,10 @@ If this way of installing fails, Neo98 runs the whole Windows Setup of your CD i
 
 ### On an Intel Mac
 
-`Neo98-Intel.dmg` is new in version 0.2.46. It does the same as the app for Apple Silicon, with two differences:
+`Neo98-Intel.dmg` is new in version 0.2.46 and only for Macs with an Intel processor. On a Mac with an M1 or newer take `Neo98.dmg`: the Intel app would start there too, but it is much slower, and macOS 28 will no longer open it. It does the same as the app for Apple Silicon, with these differences:
 
 - Windows programs run slower, because they need another engine (Unicorn) there. Everyday programs and older games are fine; demanding 3D games are not.
+- The installation of Windows can take 15 minutes instead of four.
 - The state of a Windows game cannot be saved. DOS games can.
 
 ### On Linux

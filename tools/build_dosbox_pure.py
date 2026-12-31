@@ -82,6 +82,12 @@ FLAGS = ['-std=gnu++11', '-O2', '-flto', '-DNDEBUG', '-fomit-frame-pointer', '-f
          '-Wno-unknown-warning-option', '-Wno-deprecated-declarations', '-Wno-deprecated',
          '-D__LIBRETRO__', '-D_FILE_OFFSET_BITS=64', '-pthread',
          '-fno-ident', '-ffunction-sections']
+# Flags no saved state depends on: they are part of the build identity, not of
+# archive_identity. On an Intel Mac the core keeps its frame pointers: without
+# them the system's unwinder loses its way through these frames, and the
+# exception that ends a DOS machine whose program still runs
+# (Neo98DosShutdown) ended the whole host instead.
+MACHINE_FLAGS = ['-fno-omit-frame-pointer'] if sys.platform == 'darwin' and platform.machine() == 'x86_64' else []
 if sys.platform.startswith('linux'):
     sys.path.insert(0, str(ROOT))
     import neo98
@@ -2447,7 +2453,7 @@ def identity(patched):
     digest.update(INTERFACE.read_bytes())
     for name in sorted(EXTRA):
         digest.update(EXTRA[name].read_bytes())
-    digest.update(json.dumps(FLAGS).encode())
+    digest.update(json.dumps(FLAGS + MACHINE_FLAGS).encode())
     digest.update(json.dumps(sources()).encode())
     try:
         digest.update(subprocess.check_output([CXX, '--version'], text=True, stderr=subprocess.DEVNULL).encode())
@@ -2587,7 +2593,7 @@ def compile_one(source, objects, environment):
     and the rest is reused from the previous build."""
     relative = source
     digest = hashlib.sha256()
-    digest.update(json.dumps(FLAGS).encode())
+    digest.update(json.dumps(FLAGS + MACHINE_FLAGS).encode())
     digest.update((OUT / 'source' / relative).read_bytes())
     for name in PATCHES:
         if name.endswith('.h') or name == 'dosbox_pure_libretro.cpp':
@@ -2601,7 +2607,7 @@ def compile_one(source, objects, environment):
     target = objects / (relative.replace('/', '~') + '.' + digest.hexdigest()[:16] + '.o')
     if target.exists():
         return relative, 0, '', target
-    command = [CXX, *FLAGS, '-I' + str(OUT / 'source/include'), '-I' + str(OUT / 'source'),
+    command = [CXX, *FLAGS, *MACHINE_FLAGS, '-I' + str(OUT / 'source/include'), '-I' + str(OUT / 'source'),
                '-c', str(OUT / 'source' / relative), '-o', str(target)]
     result = subprocess.run(command, capture_output=True, text=True, env=environment, cwd=OUT / 'source')
     return relative, result.returncode, result.stderr, target

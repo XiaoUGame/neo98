@@ -15,6 +15,11 @@ using HostText::Tr;
 
 namespace
 {
+#ifdef __x86_64__
+constexpr bool IntelMac = true; // Unicorn runs Windows' own Setup engine there
+#else
+constexpr bool IntelMac = false;
+#endif
 NSString *Text(const std::string &text) { return [NSString stringWithUTF8String:text.c_str()] ?: @""; }
 std::string Utf8(NSString *text) { return text ? std::string(text.UTF8String) : std::string(); }
 void Say(const std::string &line)
@@ -446,7 +451,8 @@ void AssistantMenu()
           @"For an old PC, choose the copy of its drive C: with “Use existing installation…”."
         : importing ? @"Neo98 copies the installation. The original stays as it is."
         : screen ? @"Windows Setup will restart several times."
-                    : @"This usually takes 2 to 4 minutes.");
+                    : IntelMac ? @"On an Intel Mac this can take 15 minutes."
+                               : @"This usually takes 2 to 4 minutes.");
     for (NSView *view in formViews) view.hidden = !form;
     recheckButton.hidden = !form || MissingTools().empty();
     statusLabel.frame = NSMakeRect(24, height - 146, 480, 20);
