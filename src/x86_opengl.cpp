@@ -191,21 +191,28 @@ class OpenGLGuest final : public OpenGL::Guest
         const unsigned count = app.Read32(batch->second.queue);
         if (!count) return;
         if (count > OpenGLBatch::Capacity) { app.Fail("Corrupt OpenGL command batch"); return; }
-        std::vector<OpenGLBatch::Command> commands(count);
-        if (!app.Read(batch->second.queue + OpenGLBatch::HeaderBytes, commands.data(), count * sizeof(commands[0]))) return;
+        OpenGLBatch::Command commands[OpenGLBatch::Capacity];
+        if (!app.Read(batch->second.queue + OpenGLBatch::HeaderBytes, commands, count * sizeof(commands[0]))) return;
         app.Write32(batch->second.queue, 0);
         auto current = st.current.find(thread);
         if (current == st.current.end()) return;
         auto *context = app.OpenGLContext(current->second);
         if (!context) return;
-        for (const auto &command : commands)
+        for (unsigned i = 0; i < count; ++i)
         {
+            auto &command = commands[i];
             if (!OpenGLBatch::Eligible(command.slot)) { app.Fail("Invalid OpenGL batch entry"); return; }
             const auto &entry = *OpenGLBatch::Entry(command.slot);
             ++app.api_calls;
             ++app.fast_gate_calls;
             const unsigned token = app.api_ring.Begin(app.OpenGLIcdModule(), entry.name, thread, 0,
                                                       command.args, entry.argument_bytes / 4);
+            if (OpenGLBatch::FourBytes(command.slot))
+            {
+                const unsigned bytes = command.args[0];
+                for (unsigned k = 0; k < 4; ++k) command.args[k] = bytes >> k * 8 & 255;
+                command.slot = Win98OpenGL::Slot::Color4ub;
+            }
             context->Call(command.slot, command.args, *this);
             app.api_ring.Finish(token, 0);
         }
@@ -238,26 +245,31 @@ class OpenGLGuest final : public OpenGL::Guest
         }
         std::vector<unsigned> table(Win98OpenGL::DispatchCount + 1);
         if (!app.Read(st.table, table.data(), unsigned(table.size() * 4))) return st.table;
-        const unsigned header[] = {0, app.NewImport(app.OpenGLIcdModule(), "NEO98BatchFlush", 0), 0, 0};
+        const unsigned header[4] = {0, app.NewImport(app.OpenGLIcdModule(), "NEO98BatchFlush", 0), OpenGLBatch::Slots, 0};
         if (!header[1] || !app.Store(batch.queue, header, sizeof header)) return st.table;
         std::vector<unsigned char> code(OpenGLBatch::Slots * 32, 0xcc);
         for (unsigned index = 0; index < OpenGLBatch::Slots; ++index)
         {
             const unsigned slot = OpenGLBatch::Slot(index);
             if (!OpenGLBatch::Eligible(slot)) continue;
-            const unsigned words = OpenGLBatch::Entry(slot)->argument_bytes / 4;
+            const unsigned value = OpenGLBatch::ByValue(slot);
+            const bool pointer = value != ~0u || OpenGLBatch::FourBytes(slot);
+            const unsigned own = OpenGLBatch::Entry(slot)->argument_bytes / 4;
+            const unsigned words = value != ~0u ? OpenGLBatch::Entry(value)->argument_bytes / 4 : own;
             const unsigned at = index * 32;
             unsigned pos = at;
             auto byte = [&](unsigned char b) { code[pos++] = b; };
             auto word = [&](unsigned w) { memcpy(code.data() + pos, &w, 4); pos += 4; };
-            // lea eax,[esp+4]; push eax; push argc; push slot; push queue;
-            // call Record; ret argument_bytes. Record pops its four arguments.
-            for (unsigned char b : {0x8d, 0x44, 0x24, 0x04, 0x50, 0x6a}) byte(b);
+            // lea eax,[esp+4], or mov for the values the argument points to;
+            // push eax; push argc; push slot; push queue; call Record;
+            // ret argument_bytes. Record pops its four arguments.
+            byte(pointer ? 0x8b : 0x8d);
+            for (unsigned char b : {0x44, 0x24, 0x04, 0x50, 0x6a}) byte(b);
             byte(static_cast<unsigned char>(words));
-            byte(0x68); word(slot);
+            byte(0x68); word(value != ~0u ? value : slot);
             byte(0x68); word(batch.queue);
             byte(0xe8); word(st.batch_common - (batch.code + pos + 4));
-            byte(0xc2); byte(static_cast<unsigned char>(words * 4)); byte(0);
+            byte(0xc2); byte(static_cast<unsigned char>(own * 4)); byte(0);
             if (slot < Win98OpenGL::DispatchCount) table[slot + 1] = batch.code + at;
         }
         if (!app.Store(batch.code, code.data(), unsigned(code.size())) ||
@@ -584,7 +596,11 @@ unsigned Application::OpenGLApi(unsigned entry, const unsigned *a)
             {
                 const auto batch = st.batches.find(thread);
                 if (batch != st.batches.end() && OpenGLBatch::Eligible(e.entry))
-                    return batch->second.code + OpenGLBatch::Index(e.entry) * 32;
+                {
+                    const unsigned slots = Read32(batch->second.queue + OpenGLBatch::HeaderSlots * 4);
+                    if (OpenGLBatch::Index(e.entry) < (slots ? slots : OpenGLBatch::FirstSlots))
+                        return batch->second.code + OpenGLBatch::Index(e.entry) * 32;
+                }
                 return NewImport(OpenGLIcdModule(), e.name, e.words);
             }
         return 0;
