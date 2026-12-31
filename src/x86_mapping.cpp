@@ -165,14 +165,6 @@ struct Application::MappingSystem
         bool used = false;
         char name[Application::KernelObjectNameBytes]{};
         U size = 0, protection = 0, references = 0;
-        // The entry belongs to the session, not to a process. The bytes behind
-        // it are a session block whose guest address is the same in every
-        // process, so a program may store pointers inside its own shared block
-        // and read them back in another one; MPR and OLE32 both do. Before the
-        // session arena existed the name was pinned to its creating process,
-        // which is what reported.
-        bool session = false;
-        Record::Section *section = nullptr;
     };
     static Named named[Capacity];
     // Every live mapping system of the session, so a write-back can reach the
@@ -186,10 +178,10 @@ struct Application::MappingSystem
                 return &entry;
         return nullptr;
     }
-    void ReleaseNamed(const char *name, Record::Section *section)
+    void ReleaseNamed(const char *name)
     {
         auto *entry = FindNamed(name);
-        if (!entry || (!entry->session && entry->section != section)) return;
+        if (!entry) return;
         if (entry->references && !--entry->references) *entry = {};
     }
     explicit MappingSystem(Application &a) : app(a) { next_system = systems; systems = this; }
@@ -287,12 +279,7 @@ struct Application::MappingSystem
         record.snapshot = nullptr;
         record.snapshot_size = 0;
         ReleaseSection(record);
-        record.session = entry->session;
-        if (!record.session)
-        {
-            record.section = entry->section;
-            ++record.section->references;
-        }
+        record.session = true;
         record.named = true;
         strcpy(record.name, name);
         record.data.name = slot->object + 1;   // ReleaseName's handle on this record
@@ -343,7 +330,7 @@ struct Application::MappingSystem
             auto &record = objects[id - 1];
             strcpy(released, record.name);
             if (record.named)
-                ReleaseNamed(record.name, record.section);
+                ReleaseNamed(record.name);
             record.named = false;
             record.name[0] = 0;
         }
@@ -356,20 +343,15 @@ struct Application::MappingSystem
         if (!slot || slot->kind != 5 || slot->object >= Capacity)
             return true;
         auto &record = objects[slot->object];
-        // Either flag says the record already holds a reference on the name. A
+        // A session record already holds a reference on the name. A
         // second CreateFileMappingA with the same name answers with this very
         // record, and its reference must not be counted twice.
-        if (!record.named || record.section || record.session)
+        if (!record.named || record.session)
             return true;
         auto *entry = FindNamed(record.name);
         if (entry)
         {
-            record.session = entry->session;
-            if (!record.session)
-            {
-                record.section = entry->section;
-                ++record.section->references;
-            }
+            record.session = true;
             ++entry->references;
             return true;
         }
@@ -383,7 +365,6 @@ struct Application::MappingSystem
                 // address, because only then is the address handed out.
                 record.session = true;
                 free_entry.used = true;
-                free_entry.session = true;
                 strcpy(free_entry.name, record.name);
                 free_entry.size = size;
                 free_entry.protection = protection;
