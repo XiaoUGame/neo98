@@ -256,6 +256,10 @@ struct Application::MappingSystem
             Error(6);
             return 0;
         }
+        return OpenNamedRecord(name, flags);
+    }
+    U OpenNamedRecord(const char *name, U flags)
+    {
         // A name this process already owns answers with that very object, as
         // the original does: one record, one view address, one block of bytes.
         // OLE32 opens its own section a second time this way (30039EA8) and
@@ -689,6 +693,15 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
     auto &record = source.mapping_system->objects[object];
     const unsigned size = record.data.size;
     if (!size) return 0;
+    // Reuse the named section for inherited and duplicated handles.
+    // Copying the whole view would read uncommitted pages in SEC_RESERVE mappings.
+    if (record.named)
+    {
+        if (!mapping_system) mapping_system = new MappingSystem(*this);
+        if (!mapping_system) return 0;
+        const unsigned handle = mapping_system->OpenNamedRecord(record.name, 0);
+        return handle == ~0u ? 0 : handle;
+    }
     // An object without a name: this process's record is bound to the same
     // block of the session, and its views lie where the source's lie.
     if (!record.data.base) MappingSystem::AnonymousSession(record);
@@ -700,7 +713,9 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
             if (!mapping_system) return 0;
         }
         auto &e = *mapping_system;
+        // Object::protection only stores the low byte. The pager carries SEC_RESERVE.
         e.create_protection = record.data.protection ? record.data.protection : 4;
+        if (record.data.pager == 0xff) e.create_protection |= 0x04000000;
         const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, e.create_protection, 0, size, 0);
         if (!handle) return 0;
         if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)

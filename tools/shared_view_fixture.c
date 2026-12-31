@@ -96,6 +96,17 @@ static void run_b(const char *arguments)
                   view[i] ? 0ul : GetLastError());
         line(text);
     }
+    // Map each inherited SEC_RESERVE handle. A hole between two committed
+    // pages must stay reserved, and writes must reach the parent's view.
+    for (i = 0; i < 2; ++i)
+    {
+        HANDLE sparse = (HANDLE)number(&arguments);
+        DWORD *base = MapViewOfFile(sparse, FILE_MAP_ALL_ACCESS, 0, 0, 0);
+        MEMORY_BASIC_INFORMATION info;
+        if (base && VirtualQuery(base + 1024, &info, sizeof info) && info.State == MEM_RESERVE &&
+            base[0] == WORD_A && base[2048] == WORD_A + 1)
+            base[2048] = 0x42424242;
+    }
     own = CreateFileMappingA(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE, 0, 65536, 0);
     mine = own ? MapViewOfFile(own, FILE_MAP_ALL_ACCESS, 0, 0, 0) : 0;
     wsprintfA(text, "b.own=%lu", (unsigned long)mine);
@@ -112,7 +123,8 @@ void WINAPI mainCRTStartup(void)
     const char *command = GetCommandLineA(), *p;
     char text[300], path[MAX_PATH], arguments[200];
     SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
-    HANDLE named, unnamed, file, filemap, large, b_file;
+    HANDLE named, unnamed, file, filemap, large, b_file, sparse[2];
+    DWORD *pages[2];
     void *view[4], *again, *private_memory;
     STARTUPINFOA info;
     PROCESS_INFORMATION process;
@@ -158,9 +170,22 @@ void WINAPI mainCRTStartup(void)
     wsprintfA(text, "a.private=%lu", (unsigned long)private_memory);
     line(text);
 
+    // Leave the middle page reserved in both the named and unnamed mappings.
+    for (i = 0; i < 2; ++i)
+    {
+        sparse[i] = CreateFileMappingA(INVALID_HANDLE_VALUE, &inherit, PAGE_READWRITE | SEC_RESERVE,
+                                       0, 65536, i ? 0 : "NeoSharedReserve");
+        pages[i] = MapViewOfFile(sparse[i], FILE_MAP_ALL_ACCESS, 0, 0, 0);
+        if (!pages[i] || !VirtualAlloc(pages[i], 4096, MEM_COMMIT, PAGE_READWRITE) ||
+            !VirtualAlloc(pages[i] + 2048, 4096, MEM_COMMIT, PAGE_READWRITE))
+            ExitProcess(10 + i);
+        pages[i][0] = WORD_A;
+        pages[i][2048] = WORD_A + 1;
+    }
     GetModuleFileNameA(0, path, MAX_PATH);
-    wsprintfA(arguments, " -b %lu %lu %lu %lu %lu", (unsigned long)unnamed, (unsigned long)view[0],
-              (unsigned long)view[1], (unsigned long)view[2], (unsigned long)view[3]);
+    wsprintfA(arguments, " -b %lu %lu %lu %lu %lu %lu %lu", (unsigned long)unnamed, (unsigned long)view[0],
+              (unsigned long)view[1], (unsigned long)view[2], (unsigned long)view[3],
+              (unsigned long)sparse[0], (unsigned long)sparse[1]);
     lstrcatA(path, arguments);
     memset(&info, 0, sizeof info);
     info.cb = sizeof info;
@@ -188,6 +213,8 @@ void WINAPI mainCRTStartup(void)
         CloseHandle(b_file);
     }
     wsprintfA(text, "a.back=%lx", view[0] ? (unsigned long)*(DWORD *)view[0] : 0ul);
+    line(text);
+    wsprintfA(text, "a.sparse=%lx,%lx", pages[0][2048], pages[1][2048]);
     line(text);
     line("done");
     if (serial != INVALID_HANDLE_VALUE)
