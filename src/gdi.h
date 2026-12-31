@@ -345,6 +345,9 @@ bool SelectClipRegion(HDC, HGDIOBJ);
 // a palettized surface without a table in this port.
 unsigned SurfaceColours(HDC, unsigned *table, unsigned capacity);
 bool CopySurface(HDC, int x, int y, const DibEng::Bitmap &); // Compositor; ignores source DC state.
+// A 32-bit picture of OpenGL at the origin of a window. On a screen of 16 bits
+// per pixel `dither` spreads the colours as a 16-bit card did (GL_DITHER).
+bool CopyPicture(HDC, const DibEng::Bitmap &, bool dither);
 bool ResetSurfaceDC(HDC); // Native cached-DC lease: default attributes, same bitmap.
 bool ResetSystemClip(HDC); // Own/class DC lease: drop the visible clip, keep the rest.
 COLORREF GetTextColor(HDC);

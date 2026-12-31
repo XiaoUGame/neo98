@@ -398,7 +398,7 @@ void Application::OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture)
     source.bits = const_cast<unsigned char *>(picture.bits);
     gpu_backend->Sync(source, false);
     const DibEng::Bitmap bitmap{const_cast<unsigned char *>(picture.bits), picture.width, picture.height, picture.pitch, 32};
-    Gdi::CopySurface(dc, 0, 0, bitmap);
+    Gdi::CopyPicture(dc, bitmap, picture.dither);
     CountHalPresent();
     User::DrawingChanged(dc);
     User::ReleaseDC(hwnd, dc);
