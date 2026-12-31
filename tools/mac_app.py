@@ -414,6 +414,7 @@ def info_plist(version, revision, minimum):
         'LSApplicationCategoryType': 'public.app-category.utilities', 'NSHighResolutionCapable': True,
         'NSCameraUsageDescription': 'Neo98 shares the camera with Windows 98 when requested.',
         'NSMicrophoneUsageDescription': 'Neo98 shares the microphone with Windows 98 when a program records audio.',
+        'NSLocalNetworkUsageDescription': 'Neo98 connects Windows 98 to the computers and shared folders of your local network.',
         'NSLocationWhenInUseUsageDescription': 'Neo98 needs location permission to display Wi-Fi network names.',
         'NSLocationUsageDescription': 'Neo98 needs location permission to display Wi-Fi network names.',
         'NSPrincipalClass': 'NSApplication', 'NSSupportsAutomaticGraphicsSwitching': True,

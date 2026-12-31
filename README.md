@@ -85,7 +85,7 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 
 **Starting programs.** Double-click a Windows program in Finder, or choose **File → Open program…** in Neo98. The Start menu works too, just like on a real PC.
 
-**Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:, also one on a file server you are connected to in Finder. [docs/NETWORK-AND-FILES.md](docs/NETWORK-AND-FILES.md) says more about files and about what works over the network.
+**Your files.** Drive C: is an ordinary folder on your Mac, `Neo98/C` in your home folder. Copy programs and files into it with Finder. **Machine → Choose drive D:…** turns any folder into drive D:, and shared folders of other computers are in the Network Neighborhood. [docs/NETWORK-AND-FILES.md](docs/NETWORK-AND-FILES.md) says more about files and about what works over the network.
 
 **CDs.** Many games want their CD in the drive. Choose **Machine → Mount ISO, CUE, NRG or folder as CD-ROM…**, or double-click the CD image in Finder. A game with SafeDisc copy protection needs a BIN/CUE image of its original disc ([docs/COPY-PROTECTION.md](docs/COPY-PROTECTION.md)). On a Mac, the music tracks of a CD in a real drive play as well.
 

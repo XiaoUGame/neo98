@@ -56,6 +56,7 @@ def configuration(home, port, user):
   passdb backend = tdbsam:{home}/private/passdb.tdb
   load printers = no
   disable spoolss = yes
+  multicast dns register = no
   server min protocol = SMB2
 [files]
   path = {home}/share
