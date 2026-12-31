@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// NEO98_FPS_OSD=1: the pictures a second of the 3D programs, for the title of
-// the host's window (tools/neo98_host.cpp and tools/neo98_linux.cpp).
+// The pictures a second of the 3D programs, for the title of the host's window
+// (tools/neo98_host.cpp and tools/neo98_linux.cpp): with NEO98_FPS_OSD=1, or
+// when the page "3D Tools" of the display properties asks for it.
 #pragma once
+#include "../src/gpu_backend.h"
 #include <chrono>
 #include <cstdlib>
 class HostFpsTitle
 {
-    const bool on = getenv("NEO98_FPS_OSD") && atoi(getenv("NEO98_FPS_OSD")) > 0;
+    const bool always = getenv("NEO98_FPS_OSD") && atoi(getenv("NEO98_FPS_OSD")) > 0;
     std::chrono::steady_clock::time_point since{};
     unsigned counted = 0, shown = 0;
     bool running = false;
@@ -17,8 +19,8 @@ class HostFpsTitle
     // Once a turn of the host's loop; true when the title changes.
     bool Update(std::chrono::steady_clock::time_point now, unsigned presents, bool stands)
     {
-        if (!on) return false;
         const unsigned before = shown;
+        if (!always && !Gpu::preferences.frame_rate) stands = true;
         if (stands || !running)
         {
             shown = 0;

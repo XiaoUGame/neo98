@@ -95,6 +95,8 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 
 **Full screen.** **View → Fullscreen** (Control-Command-F) fills the whole screen, up to the camera housing of a MacBook. The menu bar and the Dock stay hidden there, so the top and the bottom of the Windows desktop can be clicked; Control-Shift-M shows the menu bar and hides it again. If the notch covers something you need, **View → Keep full screen below the notch** leaves the strip beside it black and makes the Windows desktop that much lower. If the text is too small there, choose a smaller screen area with the shape of your screen in Display Properties, on the Settings page: 1152 by 744 instead of 1728 by 1117, for example.
 
+**3D graphics.** Display Properties (right-click the desktop, **Properties**) has the page **3D Tools**: a sharper texture filter for Direct3D and OpenGL, the resolution and smooth edges of 3dfx Glide games, the brightness of the screen and the frame rate in the title of the window. A game that has trouble with shaders can be shown a graphics card without them. The page **3D Info** names the graphics card and what programs find on it.
+
 **Refresh rate.** Windows runs at 60 Hz, as games of the time expect. If your monitor shows more, **View → Refresh rate** lets games use it. Set it back to 60 for a game that then runs too fast.
 
 **Game machines.** When you open a game from Finder, Neo98 asks whether to run it normally or in a game machine. A game machine has its own window and keeps the game's files, settings and saves apart from your other programs. **Machine → Save state** (Shift-Command-S) freezes the game exactly where it is, and you can continue from there later.

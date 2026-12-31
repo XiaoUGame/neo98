@@ -1584,6 +1584,11 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
             owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,(w.pressed?1:0)|(!IsEnabled(h)?4:0)|(focus==h?16:0));
             if(stale()){Gdi::RestoreDC(dc,-1);return;}
 
+        } else if(w.label && (w.style&0x1f)==0xd && owner_draw) {
+            // SS_OWNERDRAW: the parent draws, over nothing of USER's.
+            Gdi::RECT bounds={0,0,client.right,client.bottom};
+            owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,w.enabled?0:4);
+            if(stale()){Gdi::RestoreDC(dc,-1);return;}
         } else {
             // A STATIC greys its text for its own WS_DISABLED only (USER
             // Windows 98 tests the window's style before DrawState with

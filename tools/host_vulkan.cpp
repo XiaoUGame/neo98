@@ -1059,7 +1059,7 @@ class Vulkan final : public Gpu::Backend, private Batch
                                        s[16],
                                        s[17],
                                        s[18],
-                                       s[21],
+                                       Gpu::Anisotropy(s[16], s[17], s[18], s[21]),
                                        s[25] ? s[25] : s[12],
                                        s[19],
                                        s[20]};
@@ -1084,9 +1084,8 @@ class Vulkan final : public Gpu::Backend, private Batch
         info.mipLodBias = std::clamp(Fixed::Float(key[7]), -properties.limits.maxSamplerLodBias,
                                      properties.limits.maxSamplerLodBias);
         info.minLod = std::min(float(key[8]), info.maxLod);
-        info.anisotropyEnable = features.samplerAnisotropy && (key[3] == 3 || key[2] == 5);
-        info.maxAnisotropy =
-            std::clamp(float(key[5] ? key[5] : 1), 1.0f, properties.limits.maxSamplerAnisotropy);
+        info.anisotropyEnable = features.samplerAnisotropy && key[5] > 1;
+        info.maxAnisotropy = std::clamp(float(key[5]), 1.0f, properties.limits.maxSamplerAnisotropy);
         VkSampler result = VK_NULL_HANDLE;
         if (!Good(vkCreateSampler(device, &info, nullptr, &result), "sampler"))
             return VK_NULL_HANDLE;
@@ -1733,11 +1732,11 @@ class Vulkan final : public Gpu::Backend, private Batch
     bool DriverModel9() const override { return DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); }
     bool PixelShaders() const override
     {
-        return !getenv("NEO98_D3D_NO_PIXEL_SHADERS") && Program::Available();
+        return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_PIXEL_SHADERS") && Program::Available();
     }
     bool VertexShaders() const override
     {
-        return !getenv("NEO98_D3D_NO_VERTEX_SHADERS") && Program::Available();
+        return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_VERTEX_SHADERS") && Program::Available();
     }
     bool Glide() const override { return !getenv("NEO98_NO_GLIDE"); }
     bool Begin(const Gpu::Surface &surface, const Gpu::Surface *z) override
