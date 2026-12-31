@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build local release assets (macOS: Neo98.dmg, Linux: Neo98-linux-x64.tar.gz and
+"""Build local release assets (macOS: Neo98.dmg, on an Intel Mac Neo98-Intel.dmg, Linux: Neo98-linux-x64.tar.gz and
 Neo98-x86_64.AppImage)
 and complete pinned source archives of the GPL components they contain.
 
@@ -191,8 +191,9 @@ def main():
         shutil.copy2(ROOT / 'build/Neo98-x86_64.AppImage', args.output / 'Neo98-x86_64.AppImage')
         update_part(args.output, 'linux-x64', appdir / 'AppRun')
     elif not args.sources_only:
-        if sys.platform != 'darwin': parser.error('Binary packaging requires macOS arm64 or Linux x64')
-        from mac_app import build_app, build_dmg, signing_identity
+        if sys.platform != 'darwin': parser.error('Binary packaging requires macOS or Linux x64')
+        from mac_app import PLATFORM, build_app, build_dmg, signing_identity
+        from update_app import PACKAGES
         if args.notarize and signing_identity() == '-':
             parser.error('--notarize needs NEO98_SIGN_IDENTITY set to a Developer ID Application certificate')
         app = build_app()
@@ -214,14 +215,14 @@ def main():
         allowed = {'libSDL2-2.0.0.dylib', 'libSDL3.dylib', 'libunicorn.2.dylib', 'libdosbox-pure.dylib'}
         unexpected = {p.name for p in frameworks.iterdir()} - allowed
         if unexpected: raise RuntimeError('Review licenses/source coverage for bundled libraries: ' + ', '.join(sorted(unexpected)))
-        update_part(args.output, 'macos-arm64', app / 'Contents/MacOS/Neo98')
+        update_part(args.output, PLATFORM, app / 'Contents/MacOS/Neo98')
         if args.notarize:
             notarize(app, args.notarize)
         dmg = build_dmg(build=False, app=app)
         if args.notarize:
             subprocess.run(['codesign', '--force', '--sign', signing_identity(), '--timestamp', str(dmg)], check=True)
             notarize(dmg, args.notarize)
-        shutil.copy2(dmg, args.output / 'Neo98.dmg')
+        shutil.copy2(dmg, args.output / PACKAGES[PLATFORM])
     if not args.no_sources:
         source_assets(args.output / SOURCES)
     checksums(args.output)

@@ -119,12 +119,14 @@ class ReleaseBundleTest(unittest.TestCase):
                 self.assertFalse(native_app.with_host_media())
                 return app
 
-            for contaminated in (False, True):
+            for contaminated, platform, package in ((False, 'macos-arm64', 'Neo98.dmg'), (False, 'macos-x64', 'Neo98-Intel.dmg'),
+                                                    (True, 'macos-arm64', None)):
                 host.write_bytes(bundle.HOST_MEDIA_MARKER if contaminated else b'host')
-                output = root / str(contaminated)
+                output = root / f'{platform}-{contaminated}'
                 with patch.dict(os.environ, NEO98_WITH_HOST_MEDIA='1'), \
                      patch.object(sys, 'argv', ['make_release_assets.py', '--output', str(output)]), \
                      patch.object(sys, 'platform', 'darwin'), patch.object(assets, 'ROOT', root), \
+                     patch.object(mac_app, 'PLATFORM', platform), \
                      patch.object(mac_app, 'build_app', side_effect=build), \
                      patch.object(mac_app, 'build_dmg', return_value=dmg) as disk_image, \
                      patch('check_release_embedded.check_dependencies', return_value=[]), \
@@ -138,7 +140,7 @@ class ReleaseBundleTest(unittest.TestCase):
                         smoke.assert_not_called()
                     else:
                         assets.main()
-                        self.assertTrue((output / 'Neo98.dmg').is_file())
+                        self.assertEqual([p.name for p in output.glob('*.dmg')], [package])
                         smoke.assert_called_once_with(app / 'Contents/Resources/toolkit')
 
     def test_linux_release_and_no_build_reject_stale_host(self):

@@ -4,6 +4,7 @@
 
     python3 neo98.py app # the bundle
     python3 neo98.py dmg # the bundle in a disk image with a link to /Applications
+                         # (build/Neo98-Intel.dmg on an Intel Mac)
 
 The bundle carries everything the host reads at run time, so it starts on a
 Mac without this checkout, without Homebrew and without Python:
@@ -38,6 +39,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import plistlib
 import re
 import shutil
@@ -51,9 +53,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 
+import build_host_devices  # noqa: E402
+from included_soundfont import install as install_soundfont  # noqa: E402
+from update_app import PACKAGES  # noqa: E402
+
 BUILD = ROOT / 'build'
 APP = BUILD / 'Neo98.app'
-DMG = BUILD / 'Neo98.dmg'
+# The processor this app is for, by the names of tools/update_app.py.
+PLATFORM = 'macos-x64' if platform.machine() == 'x86_64' else 'macos-arm64'
+DMG = BUILD / PACKAGES[PLATFORM]
 IDENTIFIER = 'at.andreas-horvath.neo98'
 # The Python files of the assistant, relative to tools/. setup_win98.py with
 # --user and win98_import.py import nothing else.
@@ -63,9 +71,6 @@ SETUP_FILES = ('setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.
 # direct_setup: the setup without QEMU, which setup_win98.py takes once the Mac has a neo98-cli (tools/direct_setup.py).
 SETUP_DIRECTORIES = ('freedos_boot', 'direct_setup')
 SYSTEM_PREFIXES = ('/usr/lib/', '/System/')
-
-import build_host_devices  # noqa: E402
-from included_soundfont import install as install_soundfont  # noqa: E402
 
 
 # --- The icon -------------------------------------------------------------
@@ -570,7 +575,7 @@ def build_app(build=True, target=APP):
     shutil.copyfile(ROOT / 'docs/FREEDOS-BOOT.md', resources / 'FREEDOS-BOOT.md')
     install_soundfont(resources, bool(published_version()))
     build_icon(resources / 'Neo98.icns', target.with_name(target.name + '.icon'))
-    write_release(resources, 'macos-arm64')
+    write_release(resources, PLATFORM)
     commit = revision()
     for name in build_host_devices.FILES:
         shutil.copy2(ROOT / 'build/host-devices' / name, resources / name)

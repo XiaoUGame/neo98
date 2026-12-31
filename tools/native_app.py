@@ -43,7 +43,14 @@ def macos_sdk_flags():
                                  text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             return []
-    return ['-isysroot', sdk] if sdk and Path(sdk).is_dir() else []
+    if not (sdk and Path(sdk).is_dir()):
+        return []
+    headers = Path(sdk) / 'usr/include/c++/v1'
+    # The library of the system comes with the headers of the SDK. Those of
+    # LLVM 18 on an Intel Mac name functions macOS 15 does not have
+    # (__cxa_init_primary_exception).
+    own = ['-stdlib++-isystem', str(headers)] if platform.machine() == 'x86_64' and headers.is_dir() else []
+    return ['-isysroot', sdk, *own]
 
 
 MACOS_SDK_FLAGS = macos_sdk_flags()
@@ -106,6 +113,13 @@ def native_x64():
     return sys.platform == 'linux' and platform.machine() == 'x86_64'
 
 
+def intel_mac():
+    """A Mac with an Intel processor: the host of macOS, and Unicorn runs all
+    x86 code. FEXCore makes ARM64 code only, and ARM64 programs need an ARM64
+    processor."""
+    return sys.platform == 'darwin' and platform.machine() == 'x86_64'
+
+
 def linux_arm64():
     """A Raspberry Pi 4 or 5 or another 64-bit ARM computer with Linux: the
     windows, menus and Vulkan of the Linux host, and the x86 engines of the
@@ -121,7 +135,7 @@ def linux_host():
 
 def has_fex():
     """Whether 32-bit processes run on FEXCore here (fex_objects)."""
-    return (sys.platform == 'darwin' or linux_arm64()) and os.environ.get('NEO98_WITH_FEX') != '0'
+    return (sys.platform == 'darwin' and not intel_mac() or linux_arm64()) and os.environ.get('NEO98_WITH_FEX') != '0'
 
 
 def fiber_source():
@@ -396,7 +410,7 @@ def test_engines():
     names are values of NEO98_CPU (src/x86_cpu.cpp, ProcessCpuBackend)."""
     if native_x64():
         return ('native',)
-    if sys.platform == 'darwin' or linux_arm64():
+    if sys.platform == 'darwin' and not intel_mac() or linux_arm64():
         return ('fex', 'unicorn')
     return ('unicorn',)
 
@@ -572,8 +586,8 @@ if linux_host():
 # pass the fixtures moved by -5 to +1 % and Pinball by about -4 % CPU per API
 # call, within the noise of a loaded machine; the flag stays.
 STATE_FLAGS = ['-mllvm', '-opt-disable=globalopt', '-mllvm', '-opt-bisect-verbose=0']
-if linux_host():
-    # LLVM 18 runs O2 through an explicit pipeline without globalopt.
+if linux_host() or intel_mac():
+    # LLVM 18, which does not know the option, runs O2 through an explicit pipeline without globalopt.
     # The globals then retain the objects described by their DWARF types.
     STATE_FLAGS = ['-fstandalone-debug', '--neo98-state-layout']
 

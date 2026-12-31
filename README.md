@@ -2,7 +2,7 @@
 
 <h1 align="center">Neo98</h1>
 
-<p align="center">Windows 98 programs and games on your Apple Silicon Mac and on Linux.</p>
+<p align="center">Windows 98 programs and games on your Mac and on Linux.</p>
 
 <p align="center"><a href="https://github.com/horvath456/neo98/releases/latest"><b>Download</b></a> · <a href="#getting-started">Getting started</a> · <a href="#building-from-source">Building from source</a></p>
 
@@ -12,7 +12,7 @@ Neo98 brings the software of the late 90s back to your computer. You install you
 
 ## Features
 
-- **No virtual PC.** Neo98 brings its own implementation of the core of Windows. On the Mac it translates each program's x86 code to ARM while it runs; on a Linux PC the code runs directly on the processor.
+- **No virtual PC.** Neo98 brings its own implementation of the core of Windows. On the Mac it translates each program's x86 code while it runs; on a Linux PC the code runs directly on the processor.
 - **The real Windows 98.** Explorer, the Start menu, the dialogs and the system programs come from your own CD and run unchanged, so everything looks and behaves the way you remember it.
 - **Seamless mode.** The Windows desktop steps aside and every program gets its own window on your Mac or Linux desktop. Or keep the whole Windows desktop in one window, or in fullscreen.
 - **3D games** that use Direct3D 5 to 9, DirectDraw, OpenGL or 3dfx Glide.
@@ -20,7 +20,7 @@ Neo98 brings the software of the late 90s back to your computer. You install you
 - **Save states.** Game machines give a game its own window and its own copy of its files, and let you save the game's state at any moment and continue later.
 - **At home on your desktop.** Open `.exe` files and CD images from Finder or your file manager, copy and paste between Windows and your other apps, and use any folder as drive D:.
 - **Sound, game controllers, the microphone and the [internet](docs/NETWORK-AND-FILES.md)** for Windows programs.
-- **Easy setup.** Choose your CD image and type in your product key; Neo98 installs Windows by itself.
+- **Easy setup.** Choose your CD image and type in your product key; Neo98 installs Windows by itself in a few minutes.
 
 On Linux it looks like this, with the desktop in a window, in seamless mode and in a game:
 
@@ -38,7 +38,7 @@ The project is young. Plenty of programs already work, some don't yet. If you ru
 
 You need:
 
-- A Mac with Apple Silicon (M1 or newer) and macOS 15 or later, or a 64-bit x86 PC with Linux 5.11 or newer and a desktop with X11 or XWayland (tested on Ubuntu 24.04; 3D games need a Vulkan driver)
+- A Mac with macOS 15 or later, best with Apple Silicon (M1 or newer; [Intel Macs](#on-an-intel-mac) work too, but slower), or a 64-bit x86 PC with Linux 5.11 or newer and a desktop with X11 or XWayland (tested on Ubuntu 24.04; 3D games need a Vulkan driver)
 - A Windows 98 Second Edition CD image in English, German, Spanish, French or Russian. It has to be the full version, not the upgrade. An `.iso` file works, and so does an `.iso` inside a `.zip` or `.7z` archive.
 - The product key that came with your copy of Windows
 - About 2 GB of free disk space
@@ -47,7 +47,7 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 ### On the Mac
 
-**1. Install Neo98.** Download `Neo98.dmg` from the [latest release](https://github.com/horvath456/neo98/releases/latest), open it and drag Neo98 into your Applications folder.
+**1. Install Neo98.** Download `Neo98.dmg` (on an Intel Mac `Neo98-Intel.dmg`) from the [latest release](https://github.com/horvath456/neo98/releases/latest), open it and drag Neo98 into your Applications folder.
 
 **2. Open Neo98.** The first time, macOS asks whether you really want to open an app from the internet. Click **Open**.
 
@@ -55,15 +55,22 @@ Neo98 contains no Microsoft software. Setup takes everything it needs from your 
 
 <p align="center"><img src="docs/images/setup.png" width="560" alt="The setup assistant asks for the Windows 98 CD image, the product key and the install location"></p>
 
-**4. Let Windows Setup run.** Setup now runs by itself: Windows' own Setup engine installs Windows inside Neo98, without a virtual machine and without restarts. The window shows how far it is in percent. It takes about four minutes on a Mac with an M1.
+**4. Wait a few minutes.** Neo98 installs Windows by itself, from the files on your CD and with Windows' own Setup engine. There are no questions and no restarts, and the window shows how far it is. It takes about four minutes on a Mac with an M1.
 
-When something goes wrong on the way, Neo98 runs the whole Windows Setup in a virtual machine instead (not with the Russian CD). You can watch along in the window, Windows restarts a few times, and it takes about 20 minutes. Start Neo98 with `--setup-qemu` to choose this setup yourself.
-
-<p align="center"><img src="docs/images/setup-progress.png" width="560" alt="Windows 98 Setup running inside the Neo98 setup assistant"></p>
+<p align="center"><img src="docs/images/setup-progress.png" width="560" alt="The setup assistant installs Windows 98 and shows 42 percent"></p>
 
 When Setup is done, the Windows 98 desktop appears. From now on, Neo98 starts right there.
 
+If this way of installing fails, Neo98 runs the whole Windows Setup of your CD in a virtual machine instead (not with the Russian CD). It needs no help from you either, but takes about 20 minutes and restarts a few times. Start Neo98 with `--setup-qemu` to choose this way yourself.
+
 **Do you still have the Windows of an old PC?** Copy its whole drive C: into a folder on the Mac and choose that folder with **Use existing installation…** in the setup assistant. Neo98 makes its own copy and starts Windows from it, with your programs, files and desktop. The folder itself stays as it is, and you need no CD image and no product key.
+
+### On an Intel Mac
+
+`Neo98-Intel.dmg` is new in version 0.2.46. It does the same as the app for Apple Silicon, with two differences:
+
+- Windows programs run slower, because they need another engine (Unicorn) there. Everyday programs and older games are fine; demanding 3D games are not.
+- The state of a Windows game cannot be saved. DOS games can.
 
 ### On Linux
 
@@ -77,7 +84,7 @@ chmod +x Neo98-x86_64.AppImage
 
 The same package is there as `Neo98-linux-x64.tar.gz`, for a system without FUSE: unpack it and start `NEO98.AppDir/AppRun`.
 
-Setup asks for the same things as on the Mac: choose your CD image, type in your product key, and Windows installs itself. The installation takes about two minutes. `--setup-qemu` opens the setup in a virtual machine (QEMU) instead, as on the Mac. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
+Setup is the same as on the Mac: choose your CD image, type in your product key, and Windows installs itself, in about two minutes. `--setup-qemu` installs it in a virtual machine (QEMU) instead. The package runs on Ubuntu 22.04 and anything newer (glibc 2.35 or later).
 
 <p align="center"><img src="docs/images/linux-desktop.png" width="560" alt="Windows 98 Notepad and Paint inside the Neo98 window on Linux, with its GTK menu bar"></p>
 
@@ -147,25 +154,18 @@ Some limits you should know about:
 You need the Xcode Command Line Tools (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract nasm
+brew install llvm lld cmake ninja pkg-config sdl2 cabextract nasm qemu mtools tesseract
 git clone https://github.com/horvath456/neo98.git
 cd neo98
 python3 neo98.py app
 ```
 
-This builds `build/Neo98.app`. The first build fetches and compiles a few dependencies, so give it some time.
+This builds `build/Neo98.app`. The first build fetches and compiles a few dependencies, so give it some time. The app you build installs Windows with `cabextract` and `nasm`; `qemu`, `mtools` and `tesseract` are for the setup in a virtual machine.
 
-### macOS on an Intel Mac (experimental)
-
-There is no download for Intel Macs, but Neo98 can be built there. It was tried by a contributor on one Intel Mac and is not part of our tests. It is slower than on Apple silicon, because all Windows programs run on the Unicorn engine, and saved states do not work.
+The steps are the same on an Intel Mac. Homebrew has no ready-made packages for Intel Macs any more and compiles them itself, which takes hours the first time. If you have Anaconda, take it out of the path before the build, because its linker cannot read the current macOS SDK:
 
 ```sh
-brew install llvm lld cmake ninja pkg-config sdl2 qemu mtools cabextract tesseract
-git clone https://github.com/horvath456/neo98.git
-cd neo98
-export NEO98_WITH_FEX=0 NEO98_CPU=unicorn
-export NEO98_DWARFDUMP=/usr/local/opt/llvm/bin/llvm-dwarfdump
-python3 neo98.py app
+export PATH=$(echo "$PATH" | tr ':' '\n' | grep -v anaconda | paste -sd: -)
 ```
 
 ### Linux
