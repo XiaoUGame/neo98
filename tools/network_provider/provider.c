@@ -128,7 +128,7 @@ static void whoami(char *out,U room){registry("Network\\Logon","username",out,ro
 /* ---- Who are you? ---------------------------------------------------------
    A server of today knows people by name and password, so the dialog asks for
    both; the one of Windows 98 asks for the password alone. */
-typedef struct { S resource,problem;char *user,*password;U save; } LOGIN;
+typedef struct { S resource,problem;char *user,*password;U save,tried; } LOGIN;
 enum { ID_PROBLEM=100, ID_RESOURCE, ID_USER, ID_PASSWORD, ID_SAVE };
 static W *text(W *p,S s){do *p++=(unsigned char)*s;while(*s++);return p;}
 static W *item(W *p,U style,I x,I y,I w,I h,U id,U kind,S title)
@@ -151,7 +151,9 @@ static I __stdcall dialog(H window,U message,U wide,I data)
         if(GetWindowRect(window,box))
             SetWindowPos(window,0,(GetSystemMetrics(0)-box[2]+box[0])/2,(GetSystemMetrics(1)-box[3]+box[1])/3,0,0,5);
         SetForegroundWindow(window);
-        SetFocus(GetDlgItem(window,login->user[0]?ID_PASSWORD:ID_USER));
+        /* The name of the logon to Windows is a proposal, one that was tried is not. */
+        SendDlgItemMessageA(window,ID_USER,0xb1,0,-1);
+        SetFocus(GetDlgItem(window,login->tried?ID_PASSWORD:ID_USER));
         return 0;
     }
     if(message!=0x111)return 0;
@@ -168,7 +170,7 @@ static I question(H owner,LOGIN *login)
     W *memory=LocalAlloc(0x40,2048),*p=memory;I result;
     if(!memory)return 0;
     /* A modal frame with a caption, in the font of the dialogs of Windows. */
-    *(U*)p=0x80c800c0u;p+=2;*(U*)p=0;p+=2;*p++=9;*p++=0;*p++=0;*p++=230;*p++=113;*p++=0;*p++=0;p=text(p,"Enter Network Password");*p++=8;p=text(p,"MS Sans Serif");
+    *(U*)p=0x80c800c0u;p+=2;*(U*)p=0;p+=2;*p++=9;*p++=0;*p++=0;*p++=230;*p++=103;*p++=0;*p++=0;p=text(p,"Enter Network Password");*p++=8;p=text(p,"MS Sans Serif");
     p=item(p,0x20000,7,7,154,18,ID_PROBLEM,0x82,"");
     p=item(p,0,7,30,45,8,0xffff,0x82,"Resource:");
     p=item(p,0x80,55,30,168,8,ID_RESOURCE,0x82,"");
@@ -188,18 +190,20 @@ static I refused(U error){return error==ACCESS_DENIED||error==INVALID_PASSWORD||
 enum { LIST_TYPE=4 };
 static U connect(H owner,NS_Request *request,S user,S password,U flags)
 {
-    char resource[72],kept[260];LOGIN login;U error,n,first=1;W size=sizeof kept;
+    char resource[72],kept[260];LOGIN login;U error,n;W size=sizeof kept;
     request->operation=request->share[0]?NS_CONNECT:NS_SHARES;
     request->flags=0;
     n=copy(resource,sizeof resource,"\\\\");copy(resource+n,sizeof resource-n,request->server);
     for(n=0;resource[n];++n)if(resource[n]>='a'&&resource[n]<='z')resource[n]-=32;
-    if((user&&*user)||(password&&*password))
+    if(user&&*user)copy(request->user,sizeof request->user,user);
+    if(password&&*password)
     {
-        if(user&&*user)copy(request->user,sizeof request->user,user);else whoami(request->user,sizeof request->user);
+        if(!request->user[0])whoami(request->user,sizeof request->user);
         copy(request->password,sizeof request->password,password);request->flags=NS_LOGIN;
     }
     error=flags&PROMPT?LOGON_FAILURE:tell(request);
     if(!refused(error))goto done;
+    /* Windows names the user alone when it brings back a drive at the logon. */
     if(!(flags&PROMPT)&&!request->flags&&!WNetGetCachedPassword(resource,n,kept,&size,LIST_TYPE)&&size>1&&size<=sizeof kept)
     {
         U at=0;
@@ -207,17 +211,17 @@ static U connect(H owner,NS_Request *request,S user,S password,U flags)
         while(at<size&&kept[at])++at;
         copy(request->user,sizeof request->user,kept);
         copy(request->password,sizeof request->password,at+1<size?kept+at+1:"");
-        request->flags=NS_LOGIN;error=tell(request);first=0;
+        request->flags=NS_LOGIN;error=tell(request);
     }
     if(!request->user[0])whoami(request->user,sizeof request->user);
-    login.resource=resource;login.user=request->user;login.password=request->password;login.save=0;
+    login.resource=resource;login.user=request->user;login.password=request->password;login.save=0;login.tried=request->flags;
     login.problem="Type your user name and password for this computer.";
-    if(request->flags||!first)login.problem="The user name or the password is not correct. Type them again.";
+    if(request->flags)login.problem="The user name or the password is not correct. Type them again.";
     while(refused(error)&&flags&INTERACTIVE)
     {
         wipe(request->password,sizeof request->password);
         if(!question(owner,&login)){error=CANCELLED;break;}
-        request->flags=NS_LOGIN;
+        request->flags=NS_LOGIN;login.tried=1;
         error=tell(request);
         if(!error&&login.save)
         {
