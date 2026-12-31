@@ -10,12 +10,12 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import build_host_devices
 import check_release_bundle as bundle
 import linux_app
 import mac_app
 import make_release_assets as assets
 import native_app
+import build_host_devices
 
 
 class ReleaseBundleTest(unittest.TestCase):

@@ -9,8 +9,8 @@ import shutil
 import subprocess
 import sys
 import tarfile
-import build_host_devices
 from native_app import ROOT, build_host, build_fast, build_kms_host, linux_arm64, native_x64, with_host_media
+import build_host_devices
 from build_dosbox_pure import core_dylib
 from included_soundfont import install as install_soundfont
 from mac_app import write_release
