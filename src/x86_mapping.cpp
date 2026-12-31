@@ -670,78 +670,75 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
     auto &record = source.mapping_system->objects[object];
     const unsigned size = record.data.size;
     if (!size) return 0;
-    // Reuse the named section for inherited and duplicated handles.
-    // Copying the whole view would read uncommitted pages in SEC_RESERVE mappings.
+    if (!mapping_system) mapping_system = new MappingSystem(*this);
+    if (!mapping_system) return 0;
+    auto &e = *mapping_system;
+
+    // Reuse the named section without reading uncommitted SEC_RESERVE pages.
     if (record.named)
     {
-        if (!mapping_system) mapping_system = new MappingSystem(*this);
-        if (!mapping_system) return 0;
-        const unsigned handle = mapping_system->OpenNamedRecord(record.name, 0);
+        const unsigned handle = e.OpenNamedRecord(record.name, 0);
         return handle == ~0u ? 0 : handle;
     }
-    // An object without a name: this process's record is bound to the same
-    // block of the session, and its views lie where the source's lie.
+
     if (!record.data.base) MappingSystem::AnonymousSession(record);
-    if (record.anonymous && record.session)
+    const bool session = record.anonymous && record.session;
+    unsigned protection = 4;
+    if (session)
     {
-        if (!mapping_system)
-        {
-            mapping_system = new MappingSystem(*this);
-            if (!mapping_system) return 0;
-        }
-        auto &e = *mapping_system;
         // Object::protection only stores the low byte. The pager carries SEC_RESERVE.
-        unsigned protection = record.data.protection ? record.data.protection : 4;
+        if (record.data.protection) protection = record.data.protection;
         if (record.data.pager == 0xff) protection |= 0x04000000;
-        const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, protection, 0, size, 0);
-        if (!handle) return 0;
-        if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)
+    }
+    else
+    {
+        if (!record.section)
         {
-            auto &mine = e.objects[entry->object];
-            MappingSystem::ReleaseSection(mine);
-            mine.session = mine.anonymous = true;
-            strcpy(mine.name, record.name);
+            auto *section = new MappingSystem::Record::Section;
+            section->bytes = static_cast<unsigned char *>(malloc(size));
+            if (!section->bytes) { delete section; return 0; }
+            memset(section->bytes, 0, size);
+            section->size = size;
+            section->references = 1;
+            if (record.snapshot) memcpy(section->bytes, record.snapshot, record.snapshot_size < size ? record.snapshot_size : size);
+            record.section = section;
         }
-        if (log) { char line[160]; snprintf(line, sizeof line, "Mapping shared with process %u: size=%u, in the session", source.ProcessId(), size); log(line); }
-        return handle;
+        // The source's current bytes are the section's; a view it still holds
+        // may have been written since the last unmap.
+        // Pages of a SEC_RESERVE object that nobody committed hold nothing to copy
+        // (Office 97's Find Fast hands such an object to its second process).
+        for (unsigned at = 0; record.data.base && at < size; at += 4096)
+        {
+            const unsigned bytes = size - at < 4096 ? size - at : 4096;
+            if (source.virtual_memory.Access(record.data.base + at, bytes, false))
+                source.Read(record.data.base + at, record.section->bytes + at, bytes);
+        }
     }
-    if (!record.section)
-    {
-        auto *section = new MappingSystem::Record::Section;
-        section->bytes = static_cast<unsigned char *>(malloc(size));
-        if (!section->bytes) { delete section; return 0; }
-        memset(section->bytes, 0, size);
-        section->size = size;
-        section->references = 1;
-        if (record.snapshot) memcpy(section->bytes, record.snapshot, record.snapshot_size < size ? record.snapshot_size : size);
-        record.section = section;
-    }
-    // The source's current bytes are the section's; a view it still holds
-    // may have been written since the last unmap.
-    // Pages of a SEC_RESERVE object that nobody committed hold nothing to copy
-    // (Office 97's Find Fast hands such an object to its second process).
-    for (unsigned at = 0; record.data.base && at < size; at += 4096)
-    {
-        const unsigned bytes = size - at < 4096 ? size - at : 4096;
-        if (source.virtual_memory.Access(record.data.base + at, bytes, false))
-            source.Read(record.data.base + at, record.section->bytes + at, bytes);
-    }
-    if (!mapping_system)
-    {
-        mapping_system = new MappingSystem(*this);
-        if (!mapping_system) return 0;
-    }
-    auto &e = *mapping_system;
-    const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, 4, 0, size, 0);
+
+    const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, protection, 0, size, 0);
     if (!handle) return 0;
     if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)
     {
         auto &mine = e.objects[entry->object];
         MappingSystem::ReleaseSection(mine);
-        mine.section = record.section;
-        ++mine.section->references;
+        if (session)
+        {
+            mine.session = mine.anonymous = true;
+            strcpy(mine.name, record.name);
+        }
+        else
+        {
+            mine.section = record.section;
+            ++mine.section->references;
+        }
     }
-    if (log) { char line[160]; snprintf(line, sizeof line, "Mapping shared with process %u: size=%u", source.ProcessId(), size); log(line); }
+    if (log)
+    {
+        char line[160];
+        snprintf(line, sizeof line, "Mapping shared with process %u: size=%u%s",
+                 source.ProcessId(), size, session ? ", in the session" : "");
+        log(line);
+    }
     return handle;
 }
 Application::MappingSystem::Named Application::MappingSystem::named[Application::MappingSystem::Capacity];
