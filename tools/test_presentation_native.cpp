@@ -10,6 +10,7 @@
 #include <vector>
 static std::vector<unsigned char> previous;
 static unsigned callbacks;
+static User::ModalPaintScope *elsewhere;
 static bool frameUnchanged()
 {
     return !memcmp(previous.data(),User::Pixels(),previous.size());
@@ -34,6 +35,15 @@ static void fill(User::HWND h,int width,int height,unsigned colour)
 static void draw(void*,unsigned,unsigned,Gdi::HDC dc,const Gdi::RECT&r,unsigned)
 {
     ++callbacks;
+    if (callbacks == 1)
+    {
+        // Another thread opens a dialog now and closes it after this pass:
+        // it neither ends the pass nor leaves the screen shut behind it.
+        User::BindTask(0,7);
+        elsewhere = new User::ModalPaintScope;
+        User::BindTask(0,0);
+        assert(!User::Render());
+    }
     if (callbacks == 2)
     {
         // A modal dialog opened by an owner-draw callback must publish
@@ -75,6 +85,7 @@ int main()
     // The owning thread handles pending drawing, then the next composition
     // publishes it.
     assert(User::ServeControlPaints()==1);assert(callbacks==1);
+    User::BindTask(0,7);delete elsewhere;User::BindTask(0,0);
     assert(User::Render());
     assert(!frameUnchanged());
     // Moving a window preserves its content.

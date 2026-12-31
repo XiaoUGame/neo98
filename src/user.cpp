@@ -403,7 +403,16 @@ void *caret_bracket_context=nullptr;CaretBracket caret_bracket=nullptr;
 bool HideCaretFor(HWND h){return caret_bracket&&caret_bracket(CallbackContext(caret_bracket_context,h),h,true);}
 void ShowCaretFor(HWND h){if(caret_bracket)caret_bracket(CallbackContext(caret_bracket_context,h),h,false);}
 bool rendering = false;
-bool serving_controls = false;
+// The threads inside ServeControlPaints that have no dialog of their own open
+// in there, one at most but for the moment such a dialog closes, and the one
+// that came last.
+unsigned control_passes = 0, control_pass_process = 0, control_pass_thread = 0;
+void EnterControlPass(unsigned process, unsigned thread)
+{
+    ++control_passes;
+    control_pass_process = process;
+    control_pass_thread = thread;
+}
 bool serving_drag_icons = false;
 // Display invalidation and content generation. Content changes increment the
 // generation; a window with an older generation needs painting, like
@@ -8116,8 +8125,17 @@ void AskEditColors(HWND h)
     w->edit_color_pending = false;
     if (changed) dirty = true;
 }
-ModalPaintScope::ModalPaintScope() : was_serving(serving_controls) { serving_controls = false; }
-ModalPaintScope::~ModalPaintScope() { serving_controls = was_serving; }
+// Only the pass of the thread the dialog belongs to: another program may open
+// one while this one paints, and close it when the pass is long over.
+ModalPaintScope::ModalPaintScope()
+    : process(CurrentProcess()), thread(CurrentThread()),
+      was_serving(control_passes && control_pass_process == process && control_pass_thread == thread)
+{
+    if (!was_serving) return;
+    --control_passes;
+    control_pass_process = control_pass_thread = 0;
+}
+ModalPaintScope::~ModalPaintScope() { if (was_serving) EnterControlPass(process, thread); }
 
 // A paint that is still open does not stop this. Win98 keeps the update
 // region per window and hands out QS_PAINT for every window of a thread that
@@ -8127,12 +8145,12 @@ ModalPaintScope::~ModalPaintScope() { serving_controls = was_serving; }
 // any thread was painted until that paint ended.
 unsigned ServeControlPaints()
 {
-    if (serving_controls || rendering || !screen) return 0;
+    if (control_passes || rendering || !screen) return 0;
     // Leave the request pending for the next pass while another thread holds
     // the primary surface lock.
     if (ScreenLockedElsewhere(CurrentProcess(), CurrentThread())) return 0;
     SettleGeometry();
-    serving_controls = true;
+    EnterControlPass(CurrentProcess(), CurrentThread());
     unsigned painted = 0;
     // Callbacks can create or destroy windows. Resolve every handle again
     // before painting. Every paint below is for a window of the bound task.
@@ -8176,7 +8194,7 @@ unsigned ServeControlPaints()
     }
     painted += ServePopupPaints();
     painted += ServeOwnerBars();
-    serving_controls = false;
+    --control_passes;
     ServeDragIcons();
     return painted;
 }
@@ -8187,7 +8205,7 @@ unsigned ServeControlPaints()
 // window record. The composition itself never calls into a guest.
 unsigned ServeDragIcons()
 {
-    if (!drag_icon || serving_controls || serving_drag_icons || rendering) return 0;
+    if (!drag_icon || control_passes || serving_drag_icons || rendering) return 0;
     serving_drag_icons = true;
     unsigned asked = 0;
     for (unsigned i = 0; i < window_top; ++i)
@@ -8228,7 +8246,7 @@ unsigned ServeDragIcons()
 #include "user_desktop.inc"
 bool Render()
 {
-    if(!screen||rendering||serving_controls)return false;
+    if(!screen||rendering||control_passes)return false;
     // Do not draw while another thread holds a DirectDraw primary surface
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;

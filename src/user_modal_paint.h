@@ -6,6 +6,7 @@ namespace User {
 // Give the nested message loop its own control paint pass.
 class ModalPaintScope
 {
+    unsigned process, thread;
     bool was_serving;
 public:
     ModalPaintScope();
