@@ -2322,8 +2322,12 @@ unsigned Application::HalFlip(unsigned data)
     // thousand frames until its demo begins, which were one second here and
     // about ten on a machine of its time. The flag is not honoured, like on
     // a card whose driver does not report DDCAPS2_FLIPNOVSYNC.
+    const bool vsync = []() {
+        const char *env = getenv("NEO98_VSYNC");
+        return !(env && (!strcmp(env, "0") || !strcmp(env, "false") || !strcmp(env, "off")));
+    }();
     const unsigned flip_flags = Read32(data + H::Data::FlipFlags);
-    if (VsyncEnabled() && !(flip_flags & 8u))
+    if (vsync && !(flip_flags & 8u))
         PaceFrame();
     Write32(data + H::Data::FlipResult, H::DD_OK);
     return H::DriverHandled;
@@ -2412,7 +2416,11 @@ unsigned Application::HalUnlock(unsigned data)
     Write32(data + D::SurfaceResult, H::DD_OK);
     const bool frame = ddhal->frame_lock;
     ddhal->frame_lock = false;
-    if (visible && frame && VsyncEnabled()) PaceFrame();
+    const bool vsync = []() {
+        const char *env = getenv("NEO98_VSYNC");
+        return !(env && (!strcmp(env, "0") || !strcmp(env, "false") || !strcmp(env, "off")));
+    }();
+    if (visible && frame && vsync) PaceFrame();
     // DDHAL_DRIVER_NOTHANDLED: DDRAW finishes the unlock itself.
     return H::DriverNotHandled;
 }
@@ -2440,7 +2448,11 @@ unsigned Application::HalWaitForVerticalBlank(unsigned data)
         return H::DriverHandled;
     }
     Write32(data + D::VBlankResult, H::DD_OK);
-    if (!(flags & H::Data::WaitVbTest) && VsyncEnabled())
+    const bool vsync = []() {
+        const char *env = getenv("NEO98_VSYNC");
+        return !(env && (!strcmp(env, "0") || !strcmp(env, "false") || !strcmp(env, "off")));
+    }();
+    if (!(flags & H::Data::WaitVbTest) && vsync)
     {
         unsigned long long deadline = 0;
         bool blank_after = in_blank;
@@ -2486,7 +2498,6 @@ unsigned Application::HalSetMode(unsigned data)
 // question unanswered, and the runtime does without.
 unsigned Application::HalDriverInfo2(unsigned out, unsigned expected)
 {
-    ApplyGlideRegistrySettings();
     namespace I = H::DriverInfo2;
     namespace C = H::Caps8;
     const unsigned type = Read32(out + I::Type);
@@ -3163,7 +3174,6 @@ Application::HalContext *Application::HalContextOf(unsigned handle)
 
 unsigned Application::HalContextCreate(unsigned data)
 {
-    ApplyGlideRegistrySettings();
     unsigned slot = 0;
     for (; slot < DirectDrawHal::ContextCapacity; ++slot)
         if (!ddhal->contexts[slot].used) break;
