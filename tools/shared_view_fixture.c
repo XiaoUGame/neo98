@@ -107,6 +107,13 @@ static void run_b(const char *arguments)
             base[0] == WORD_A && base[2048] == WORD_A + 1)
             base[2048] = 0x42424242;
     }
+    // The named mapping of a file, inherited before A has a view of it.
+    {
+        const HANDLE unseen = (HANDLE)number(&arguments);
+        const DWORD *base = MapViewOfFile(unseen, FILE_MAP_READ, 0, 0, 0);
+        wsprintfA(text, "b.unseen=%lx", base ? *base : 0ul);
+        line(text);
+    }
     own = CreateFileMappingA(INVALID_HANDLE_VALUE, 0, PAGE_READWRITE, 0, 65536, 0);
     mine = own ? MapViewOfFile(own, FILE_MAP_ALL_ACCESS, 0, 0, 0) : 0;
     wsprintfA(text, "b.own=%lu", (unsigned long)mine);
@@ -123,7 +130,7 @@ void WINAPI mainCRTStartup(void)
     const char *command = GetCommandLineA(), *p;
     char text[300], path[MAX_PATH], arguments[200];
     SECURITY_ATTRIBUTES inherit = {sizeof inherit, 0, TRUE};
-    HANDLE named, unnamed, file, filemap, large, b_file, sparse[2];
+    HANDLE named, unnamed, file, filemap, large, b_file, sparse[2], unseen;
     DWORD *pages[2];
     void *view[4], *again, *private_memory;
     STARTUPINFOA info;
@@ -182,10 +189,17 @@ void WINAPI mainCRTStartup(void)
         pages[i][0] = WORD_A;
         pages[i][2048] = WORD_A + 1;
     }
+    file = CreateFileA("C:\\SHVIEW\\UNSEEN.DAT", GENERIC_READ | GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0);
+    for (i = 0; i < 1024; ++i)
+    {
+        const DWORD word = 0x55555555;
+        WriteFile(file, &word, sizeof word, &n, 0);
+    }
+    unseen = CreateFileMappingA(file, &inherit, PAGE_READONLY, 0, 0, "NeoSharedUnseen");
     GetModuleFileNameA(0, path, MAX_PATH);
-    wsprintfA(arguments, " -b %lu %lu %lu %lu %lu %lu %lu", (unsigned long)unnamed, (unsigned long)view[0],
+    wsprintfA(arguments, " -b %lu %lu %lu %lu %lu %lu %lu %lu", (unsigned long)unnamed, (unsigned long)view[0],
               (unsigned long)view[1], (unsigned long)view[2], (unsigned long)view[3],
-              (unsigned long)sparse[0], (unsigned long)sparse[1]);
+              (unsigned long)sparse[0], (unsigned long)sparse[1], (unsigned long)unseen);
     lstrcatA(path, arguments);
     memset(&info, 0, sizeof info);
     info.cb = sizeof info;

@@ -675,7 +675,9 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
     auto &e = *mapping_system;
 
     // Reuse the named section without reading uncommitted SEC_RESERVE pages.
-    if (record.named)
+    // The bytes of a file come into it with the first view of the process that
+    // opened the file; before that the copy below brings them.
+    if (record.named && (record.data.base || !record.snapshot))
     {
         const unsigned handle = e.OpenNamedRecord(record.name, 0);
         return handle == ~0u ? 0 : handle;
