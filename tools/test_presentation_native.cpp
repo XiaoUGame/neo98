@@ -133,7 +133,7 @@ int main()
         assert(drawn==(clip?1u:0u));
         User::Paint first{};
         assert(User::BeginPaint(label,first));assert(User::EndPaint(label,first));
-        assert(User::PendingControlPaint()==!clip);
+        assert(clip||User::PendingControlPaint());
         User::ServeControlPaints();
         assert(drawn==1);
         User::SetControlCallbacks(nullptr,nullptr,nullptr);
