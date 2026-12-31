@@ -1122,8 +1122,8 @@ class MetalBackend final : public Gpu::Backend
     bool TransformAndLight() const override { return !getenv("NEO98_D3D_NO_TNL"); }
     bool DriverModel8() const override { return !getenv("NEO98_D3D_DX7_DRIVER"); }
     bool DriverModel9() const override { return DriverModel8() && !getenv("NEO98_D3D_DX8_DRIVER"); }
-    bool PixelShaders() const override { return !getenv("NEO98_D3D_NO_PIXEL_SHADERS"); }
-    bool VertexShaders() const override { return !getenv("NEO98_D3D_NO_VERTEX_SHADERS"); }
+    bool PixelShaders() const override { return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_PIXEL_SHADERS"); }
+    bool VertexShaders() const override { return !Gpu::preferences.fixed_function && !getenv("NEO98_D3D_NO_VERTEX_SHADERS"); }
 
     bool Begin(const Surface &target, const Surface *depth) override
     {
@@ -2836,9 +2836,7 @@ class MetalBackend final : public Gpu::Backend
     {
         // D3DTSS_ADDRESSW of a volume; unset it wraps.
         if (!w) w = 1;
-        // D3DTFN_ANISOTROPIC (3) and D3DTFG_ANISOTROPIC (5) with
-        // D3DTSS_MAXANISOTROPY, at most 16 as Metal has it.
-        unsigned aniso = (mag == 5 || min == 3) ? (anisotropy < 1 ? 1 : anisotropy > 16 ? 16 : anisotropy) : 1;
+        const unsigned aniso = Gpu::Anisotropy(mag, min, mip, anisotropy);
         const unsigned key = (mag & 15) | ((min & 15) << 4) | ((mip & 15) << 8) | ((u & 15) << 12) | ((v & 15) << 16) | (aniso << 20) |
                              ((w & 15) << 26);
         auto found = samplers.find(key);

@@ -1880,7 +1880,7 @@ private:
     void GlideStateSync();   // before a saved state: src/x86_glide.cpp
     void GlideReadScreen();  // writes the bytes of a picture shown without a copy
     bool GlideRegistryString(const char *value, char *out, unsigned capacity);
-    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "Glide" of the display
+    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "3D Tools" of the display
     // properties, a shell extension of DESK.CPL. Its entries take the route
     // of the driver with numbers from 0x1000.
     static const char *GlidePageModule();
@@ -1888,7 +1888,10 @@ private:
     static unsigned GlidePageArgumentCount(const char *name);   // stack words, or ~0u
     unsigned GlidePageApi(unsigned entry, const unsigned *args);
     unsigned GlidePageTables();
-    bool GlidePageStore(int scale, bool smooth);
+    bool GlidePageStore(const char *const *names, const int *values, unsigned count);
+    void GlidePageBanner(unsigned item);
+    void GlidePageInfo(unsigned card, unsigned label);
+    static void Load3DSettings();
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);

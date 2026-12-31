@@ -110,7 +110,7 @@ Application::Dialog *Application::FindDialog(unsigned hwnd)
 void Application::DrawControl(unsigned parent, unsigned control, unsigned dc, const Gdi::RECT &rect,
                               unsigned state)
 {
-    unsigned data[] = {4,
+    unsigned data[] = {User::IsLabel(control) ? 5u : 4u, // ODT_STATIC, ODT_BUTTON
                        User::ControlID(control),
                        0,
                        1,
