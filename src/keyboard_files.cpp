@@ -7,6 +7,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <stdlib.h>
 #include <strings.h>
 namespace KeyboardFiles
 {
