@@ -481,6 +481,13 @@ bool Application::StartsConsoleWindow(const void *image_bytes, unsigned length) 
     const unsigned header = data[0x3c] | (unsigned)data[0x3d] << 8 | (unsigned)data[0x3e] << 16 | (unsigned)data[0x3f] << 24;
     return header < length && length - header > 0x5e && !memcmp(data + header, "PE\0\0", 4) && data[header + 0x5c] == 3 && !data[header + 0x5d];
 }
+// The language the tables of a keyboard layout are made for. A function and
+// no lambda: saved states name the lambdas of StartDosVm by their number.
+static unsigned LanguageOfLayout(unsigned handle)
+{
+    const auto *tables = Win98KeyboardTranslate::FindLayout(handle);
+    return tables ? tables->language : handle & 0xffff;
+}
 bool Application::StartDosVm(const unsigned char *font, unsigned font_length, const char *name, const char *command, bool windows_console)
 {
     const auto *provider = DosVm::Current();
@@ -820,16 +827,11 @@ bool Application::StartDosVm(const unsigned char *font, unsigned font_length, co
             {0x413, "nl"}, {0x807, "sg"}, {0x100c, "sf"}, {0x41d, "sv"}, {0x414, "no"}, {0x406, "dk"}, {0x40b, "su"}, {0x816, "po"},
             {0x416, "br"}, {0x405, "cz"}, {0x415, "pl"}, {0x40e, "hu"}, {0x41a, "hr"}, {0x41b, "sk"}, {0x424, "si"}, {0x41f, "tr"},
             {0x408, "gk"}, {0x40f, "is161"}, {0x419, "ru"}};
-        const auto language_of = [&](unsigned entry) {
-            const unsigned handle = keyboard_layout_state.entries[entry].layout;
-            const auto *tables = Win98KeyboardTranslate::FindLayout(handle);
-            return tables ? tables->language : handle & 0xffff;
-        };
-        unsigned language = language_of(0);
+        unsigned language = LanguageOfLayout(keyboard_layout_state.entries[0].layout);
         // The Russian one has the Latin letters too and its own keys to change
         // between them, as KEYB.COM's.
         for (unsigned i = 0; i < keyboard_layout_state.count; ++i)
-            if (language_of(i) == 0x419) language = 0x419;
+            if (LanguageOfLayout(keyboard_layout_state.entries[i].layout) == 0x419) language = 0x419;
         for (const auto &entry : layouts)
             if (entry.language == language) snprintf(d.launch.keyboard_layout, sizeof d.launch.keyboard_layout, "%s", entry.layout);
     }
