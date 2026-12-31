@@ -579,8 +579,8 @@ if linux_host():
 # pass the fixtures moved by -5 to +1 % and Pinball by about -4 % CPU per API
 # call, within the noise of a loaded machine; the flag stays.
 STATE_FLAGS = ['-mllvm', '-opt-disable=globalopt', '-mllvm', '-opt-bisect-verbose=0']
-if linux_host():
-    # LLVM 18 runs O2 through an explicit pipeline without globalopt.
+if linux_host() or intel_mac():
+    # LLVM 18, which does not know the option, runs O2 through an explicit pipeline without globalopt.
     # The globals then retain the objects described by their DWARF types.
     STATE_FLAGS = ['-fstandalone-debug', '--neo98-state-layout']
 
