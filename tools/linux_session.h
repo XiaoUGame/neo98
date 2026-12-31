@@ -17,6 +17,7 @@
 #include "system_tree_host.h"
 #include "host_comm.h"
 #include "host_net.h"
+#include "host_network/service.h"
 #include "printer_port_host.h"
 #include "host_refresh.h"
 #include "host_single.h"
@@ -233,6 +234,7 @@ class Session
   public:
     Options options;
     HostNet::PosixSockets network;
+    HostNetwork::Service shares;
     HostComm::Ports serial;
     std::unique_ptr<PrinterPortHost::Directory> printer;
     std::unique_ptr<X86::Application> app;
@@ -400,6 +402,7 @@ class Session
         // The safe mode starts without the drivers of the network.
         NetHost::Install(options.safe_mode ? nullptr : &network);
         if (options.safe_mode) User::SetSafeMode();
+        else shares.Install([this] { return network.Online(); });
         serial.Install();
         printer = std::make_unique<PrinterPortHost::Directory>(options.printer); PrinterPort::Install(printer.get());
         // With its milliseconds: a clock set in Windows is kept as its

@@ -47,6 +47,7 @@ public:
  bool Read(U p,void*out,U n){if(p<0x10000||p-0x10000>sizeof guest||n>sizeof guest-(p-0x10000)){Fail("read");return false;}std::memcpy(out,guest+(p-0x10000),n);return true;}
  bool Store(U p,const void*in,U n){if(p<0x10000||p-0x10000>sizeof guest||n>sizeof guest-(p-0x10000)){Fail("write");return false;}std::memcpy(guest+(p-0x10000),in,n);return true;}
  U Api(ApiName,const U*){return 0;}
+ bool Win16Process()const{return false;}
  U FindProcessEnvironment(const char*){return 0;} // This OOM fixture has an empty environment.
  bool InitializeNls(){return true;}
  const Win98Nls::Table *CodePageTable(U page);

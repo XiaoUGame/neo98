@@ -64,6 +64,7 @@ SETUP_FILES = ('setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.
 SETUP_DIRECTORIES = ('freedos_boot', 'direct_setup')
 SYSTEM_PREFIXES = ('/usr/lib/', '/System/')
 
+import build_host_devices  # noqa: E402
 from included_soundfont import install as install_soundfont  # noqa: E402
 
 
@@ -414,6 +415,7 @@ def info_plist(version, revision, minimum):
         'LSApplicationCategoryType': 'public.app-category.utilities', 'NSHighResolutionCapable': True,
         'NSCameraUsageDescription': 'Neo98 shares the camera with Windows 98 when requested.',
         'NSMicrophoneUsageDescription': 'Neo98 shares the microphone with Windows 98 when a program records audio.',
+        'NSLocalNetworkUsageDescription': 'Neo98 connects Windows 98 to the computers and shared folders of your local network.',
         'NSLocationWhenInUseUsageDescription': 'Neo98 needs location permission to display Wi-Fi network names.',
         'NSLocationUsageDescription': 'Neo98 needs location permission to display Wi-Fi network names.',
         'NSPrincipalClass': 'NSApplication', 'NSSupportsAutomaticGraphicsSwitching': True,
@@ -570,7 +572,7 @@ def build_app(build=True, target=APP):
     build_icon(resources / 'Neo98.icns', target.with_name(target.name + '.icon'))
     write_release(resources, 'macos-arm64')
     commit = revision()
-    for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK'):
+    for name in build_host_devices.FILES:
         shutil.copy2(ROOT / 'build/host-devices' / name, resources / name)
     for name in (('MEDIACTR.EXE', 'MEDIACTR.LNK', 'service.neo98')
                  if with_host_media() else ()):

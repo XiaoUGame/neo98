@@ -3712,7 +3712,7 @@ private:
     void ProcessSentMessages(bool activations = true);
     unsigned SendCrossThread(unsigned,unsigned,unsigned,unsigned,unsigned timeout=0,unsigned flags=0,bool *completed=nullptr);
     // SendNotifyMessage to a window of another thread: queued, no wait.
-    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp);
+    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp,unsigned callback=0,unsigned data=0);
     bool CopyMessageString(Application&receiver,unsigned string,unsigned&block);
     unsigned SentMessageApi(ApiName,const unsigned *);
     void FreeSentMessages();

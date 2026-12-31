@@ -7966,6 +7966,7 @@ bool Application::Win16DosCall(unsigned &result)
         char previous[260];
         CopyText(previous, files.current, sizeof previous);
         unsigned error = name ? files.SetDirectory(ReadString(name)) : 3u;
+        if (!error) files.Letter(files.current);
         // Unlike SetCurrentDirectoryA, DOS CHDIR on another drive changes
         // that drive's saved directory without selecting it as default.
         if (!error && files.current[0] != previous[0])
@@ -8213,18 +8214,14 @@ bool Application::Win16DosCall(unsigned &result)
         return true;
     }
     case 0x56: // Rename DS:DX to ES:DI, also into another directory of the
-               // same drive; an existing target is refused. The rule is
-               // MoveFile's, whose last error is the DOS error.
+               // same drive; an existing target is refused.
     {
         const unsigned from = Win16Linear(Register(Reg::Ds), Register(Reg::Edx) & 0xffff);
         const unsigned to = Win16Linear(Register(Reg::Es), Register(Reg::Edi) & 0xffff);
-        last_error = 0;
-        const unsigned a[] = {from, to};
-        const bool moved = from && to && Api("MoveFileA", a);
-        if (!moved)
+        if (const unsigned error = from && to ? files.Rename(ReadString(from), ReadString(to)) : 2u)
         {
             Register(Reg::Eflags, flags | 1u);
-            result = from && to && last_error ? last_error & 0xffff : 2u;
+            result = error & 0xffff;
             if (result == 183) // ERROR_ALREADY_EXISTS: DOS says access denied
                 result = 5;
             machine.RememberDosError(result);

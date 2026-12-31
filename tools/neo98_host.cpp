@@ -23,6 +23,7 @@
 #include "host_gpu.h"
 #include "../src/gpu_backend.h"
 #include "host_net.h"
+#include "host_network/service.h"
 #include "host_comm.h"
 #include "host_dos_vm.h"
 #include "host_soundfont.h"
@@ -2313,6 +2314,9 @@ int main(int real_argc, char **real_argv)
     // The safe mode starts without the drivers of the network.
     NetHost::Install(safe_mode ? nullptr : &net);
     if (safe_mode) User::SetSafeMode();
+    // The shared folders of the network, as drives and under their names.
+    static HostNetwork::Service shares;
+    if (!safe_mode) shares.Install([] { return net.Online(); });
     // --offline starts with the cable pulled; the menu Network plugs it in
     // and pulls it while the machine runs.
     if (offline) net.SetOnline(false);

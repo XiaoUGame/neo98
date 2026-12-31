@@ -15,6 +15,7 @@ import linux_app
 import mac_app
 import make_release_assets as assets
 import native_app
+import build_host_devices
 
 
 class ReleaseBundleTest(unittest.TestCase):
@@ -154,7 +155,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK'):
+            for name in build_host_devices.FILES:
                 path = root / 'build/host-devices' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'device')
