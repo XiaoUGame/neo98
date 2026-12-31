@@ -256,7 +256,8 @@ of the GPL components in the app (Unicorn, DOSBox Pure and the FreeDOS boot
 sector) and `SHA256SUMS`. The GitHub workflow in `.github/workflows` does
 the same for Apple silicon, Intel Macs and Linux when a `v*` tag is pushed.
 The Intel package is built on GitHub's Intel Mac, which has a compiler of
-its own; the libraries of QEMU and Tesseract come from MacPorts there.
+its own; GLib and pixman come from MacPorts there, SDL and Tesseract from their pinned
+sources.
 
 The Mac app names the oldest macOS it starts on by its own files
 (`tools/mac_app.py`, `app_minimum`): the libraries of Homebrew are made for

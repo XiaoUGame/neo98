@@ -67,19 +67,18 @@ jobs:
         run: brew install llvm lld cmake ninja pkg-config sdl2 python glib pixman tesseract
       - name: Install build dependencies (Intel)
         # Homebrew has no ready-made packages for Intel Macs any more. The
-        # compiler is the one the runner comes with, SDL is built from its
-        # pinned source, and the libraries of QEMU and tesseract come from
+        # compiler is the one the runner comes with, SDL and tesseract are built
+        # from their pinned sources, and the two libraries of QEMU come from
         # MacPorts, which still has them ready for this macOS.
         if: matrix.arch == 'x86_64'
         run: |
           curl -fsSL -o "$RUNNER_TEMP/macports.pkg" "$MACPORTS"
           echo "$MACPORTS_SHA256  $RUNNER_TEMP/macports.pkg" | shasum -a 256 -c
           sudo installer -pkg "$RUNNER_TEMP/macports.pkg" -target /
-          sudo /opt/local/bin/port -N -b install glib2 libpixman tesseract tesseract-eng
+          sudo /opt/local/bin/port -N -b install glib2 libpixman
           echo "NEO98_LLVM_BIN=$(brew --prefix llvm@18)/bin" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig" >> "$GITHUB_ENV"
           python3 tools/build_sdl2.py
-          echo "/opt/local/bin" >> "$GITHUB_PATH"
           echo "$GITHUB_WORKSPACE/build/toolchain/usr/bin" >> "$GITHUB_PATH"
         env:
           MACPORTS: https://github.com/macports/macports-base/releases/download/v2.12.7/MacPorts-2.12.7-15-Sequoia.pkg
