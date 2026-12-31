@@ -43,7 +43,14 @@ def macos_sdk_flags():
                                  text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             return []
-    return ['-isysroot', sdk] if sdk and Path(sdk).is_dir() else []
+    if not (sdk and Path(sdk).is_dir()):
+        return []
+    headers = Path(sdk) / 'usr/include/c++/v1'
+    # The library of the system comes with the headers of the SDK. Those of
+    # LLVM 18 on an Intel Mac name functions macOS 15 does not have
+    # (__cxa_init_primary_exception).
+    own = ['-stdlib++-isystem', str(headers)] if platform.machine() == 'x86_64' and headers.is_dir() else []
+    return ['-isysroot', sdk, *own]
 
 
 MACOS_SDK_FLAGS = macos_sdk_flags()
