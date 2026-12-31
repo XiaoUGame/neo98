@@ -106,6 +106,13 @@ def native_x64():
     return sys.platform == 'linux' and platform.machine() == 'x86_64'
 
 
+def intel_mac():
+    """A Mac with an Intel processor: the host of macOS, and Unicorn runs all
+    x86 code. FEXCore makes ARM64 code only, and ARM64 programs need an ARM64
+    processor."""
+    return sys.platform == 'darwin' and platform.machine() == 'x86_64'
+
+
 def linux_arm64():
     """A Raspberry Pi 4 or 5 or another 64-bit ARM computer with Linux: the
     windows, menus and Vulkan of the Linux host, and the x86 engines of the
@@ -121,7 +128,7 @@ def linux_host():
 
 def has_fex():
     """Whether 32-bit processes run on FEXCore here (fex_objects)."""
-    return (sys.platform == 'darwin' or linux_arm64()) and os.environ.get('NEO98_WITH_FEX') != '0'
+    return (sys.platform == 'darwin' and not intel_mac() or linux_arm64()) and os.environ.get('NEO98_WITH_FEX') != '0'
 
 
 def fiber_source():
@@ -396,7 +403,7 @@ def test_engines():
     names are values of NEO98_CPU (src/x86_cpu.cpp, ProcessCpuBackend)."""
     if native_x64():
         return ('native',)
-    if sys.platform == 'darwin' or linux_arm64():
+    if sys.platform == 'darwin' and not intel_mac() or linux_arm64():
         return ('fex', 'unicorn')
     return ('unicorn',)
 

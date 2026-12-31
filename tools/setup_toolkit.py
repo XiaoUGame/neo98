@@ -34,6 +34,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -149,8 +150,9 @@ def build_autotools(name, binary, configure=()):
 
 
 def python_pin():
-    return 'python-macos-arm64' if MACOS else 'python-linux-x64'
-
+    if MACOS:
+        return 'python-macos-x64' if platform.machine() == 'x86_64' else 'python-macos-arm64'
+    return 'python-linux-x64'
 
 
 def build_qemu():
