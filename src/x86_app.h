@@ -1749,6 +1749,8 @@ private:
     bool ShrinkerVxdOpen(const char *name);
     unsigned ShrinkerVxdControl(const unsigned *);
     unsigned ShrinkerUnpack(const char *path, unsigned block, unsigned base);
+    // src/x86_memory.cpp: \\.\VFIXMEM.VXD, the memory of CyberFlix' games.
+    unsigned FixedMemoryVxdControl(const unsigned *);
     // src/x86_memory.cpp: \\.\QUARTZ.VXD, DirectShow's ring buffers.
     struct QuartzRing { unsigned base = 0, pages = 0; void *host = nullptr; };
     QuartzRing quartz_rings[8];
