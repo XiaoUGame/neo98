@@ -75,7 +75,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/macports.pkg" "$MACPORTS"
           echo "$MACPORTS_SHA256  $RUNNER_TEMP/macports.pkg" | shasum -a 256 -c
           sudo installer -pkg "$RUNNER_TEMP/macports.pkg" -target /
-          sudo /opt/local/bin/port -N -b install glib2 pixman tesseract tesseract-eng
+          sudo /opt/local/bin/port -N -b install glib2 libpixman tesseract tesseract-eng
           echo "NEO98_LLVM_BIN=$(brew --prefix llvm@18)/bin" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=/opt/local/lib/pkgconfig" >> "$GITHUB_ENV"
           python3 tools/build_sdl2.py
