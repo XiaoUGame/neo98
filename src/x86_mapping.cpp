@@ -154,7 +154,7 @@ struct Application::MappingSystem
     Application &app;
     Win98Mapping::State state{};
     Object *active = nullptr;
-    U create_protection = 0, view_count = 0;
+    U view_count = 0;
     // The mapping objects themselves stay with their process, because a view
     // and its pages are an address in that process. What is session-wide is
     // the name and the block of bytes behind it: a second CreateFileMappingA
@@ -186,7 +186,6 @@ struct Application::MappingSystem
                 return &entry;
         return nullptr;
     }
-    Named *FindOwnNamed(const char *name) { return FindNamed(name); }
     void ReleaseNamed(const char *name, Record::Section *section)
     {
         auto *entry = FindNamed(name);
@@ -277,10 +276,7 @@ struct Application::MappingSystem
         // bound to the session's section.
         // The recursion carries no name; the binding happens below, so the
         // session entry keeps exactly one record per process reference.
-        const U saved = create_protection;
-        create_protection = entry->protection;
         const U handle = Win98Mapping::Create(*this, state, ~0u, 0, entry->protection, 0, entry->size, 0);
-        create_protection = saved;
         if (!handle)
             return 0;
         auto *slot = app.FindKernelHandle(handle);
@@ -714,9 +710,9 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
         }
         auto &e = *mapping_system;
         // Object::protection only stores the low byte. The pager carries SEC_RESERVE.
-        e.create_protection = record.data.protection ? record.data.protection : 4;
-        if (record.data.pager == 0xff) e.create_protection |= 0x04000000;
-        const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, e.create_protection, 0, size, 0);
+        unsigned protection = record.data.protection ? record.data.protection : 4;
+        if (record.data.pager == 0xff) protection |= 0x04000000;
+        const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, protection, 0, size, 0);
         if (!handle) return 0;
         if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)
         {
@@ -755,7 +751,6 @@ unsigned Application::DuplicateMappingFrom(Application &source, unsigned object)
         if (!mapping_system) return 0;
     }
     auto &e = *mapping_system;
-    e.create_protection = 4;
     const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, 0, 4, 0, size, 0);
     if (!handle) return 0;
     if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)
@@ -871,7 +866,6 @@ unsigned Application::MappingApi(ApiName name, const unsigned *a)
             files.Read(a[0], snapshot, size < wanted ? size : wanted, done);
             unsigned restored = 0;
             files.Seek(a[0], position, 0, restored);
-            e.create_protection = a[2];
             const unsigned handle = Win98Mapping::Create(e, e.state, ~0u, a[1], a[2], 0, wanted, a[5]);
             if (!handle) { free(snapshot); if (file) files.Close(file); return 0; }
             if (auto *entry = FindKernelHandle(handle); entry && entry->kind == 5 && entry->object < MappingSystem::Capacity)
@@ -893,7 +887,6 @@ unsigned Application::MappingApi(ApiName name, const unsigned *a)
             if (a[5] && !e.PublishNamed(handle, a[2])) { const unsigned close[1] = {handle}; ThreadApi("CloseHandle", close); return 0; }
             return handle;
         }
-        e.create_protection = a[2];
         const unsigned handle = Win98Mapping::Create(e, e.state, a[0], a[1], a[2], a[3], a[4], a[5]);
         if (handle && a[5] && !e.PublishNamed(handle, a[2]))
         { const unsigned close[1] = {handle}; ThreadApi("CloseHandle", close); return 0; }
