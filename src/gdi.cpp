@@ -58,7 +58,6 @@
 #include <stdio.h>
 #include <vector>
 #include <new>
-#include <stddef.h>
 // Needs calloc and free from <stdlib.h>.
 #include "win98_gdi_flood.h"
 
