@@ -1468,6 +1468,29 @@ void Session::Adopt(const char *absolute)
         strcpy(directories[previous], current);
     strcpy(current, absolute);
 }
+U Session::Rename(const char *source, const char *destination)
+{
+    char from[260], to[260];
+    U error = FullPath(source, from);
+    if (!error)
+        error = FullPath(destination, to);
+    return error ? error : store.Rename(from, to);
+}
+U Session::Move(const char *source, const char *destination)
+{
+    U error = Rename(source, destination);
+    if (error != 17)
+        return error;
+    // KERNEL32 of Windows 98: a file goes to another drive as a copy, never
+    // over one that is there. The first one is removed, read-only or not;
+    // where that cannot be, both stay and the move has worked.
+    if ((error = Copy(source, destination, true)))
+        return error;
+    char from[260];
+    if (!FullPath(source, from) && store.Remove(from, false) && !store.Attributes(from, 128))
+        store.Remove(from, false);
+    return 0;
+}
 bool Session::Letter(char (&path)[260]) const
 {
     const U share = Volume::ShareLength(path);

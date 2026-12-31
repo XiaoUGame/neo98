@@ -22,6 +22,7 @@ std::vector<Computer> Discover(double seconds);
 // The address of a computer by its name, or an empty text.
 std::string Resolve(const std::string &name, double seconds);
 // NEO98_TEST_SHARES="NAME=ADDRESS:PORT[,NAME=...]" stands for the network in
-// a test: only these computers are there.
+// a test: only these computers are there. A folder for an ADDRESS is a
+// computer whose shares are the folders in it (service.cpp).
 bool TestNetwork(std::vector<Computer> &);
 } // namespace HostNetwork

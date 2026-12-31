@@ -573,14 +573,7 @@ unsigned Application::FileApi(ApiName name, const unsigned *a)
         // The process's current directory stays valid until it changes away.
         e = CurrentDirectory(files, absolute) ? 16 : files.store.Remove(absolute, true); break;
     API(DeleteFileA) e = files.store.Remove(absolute, false); break;
-    API(MoveFileA)
-    {
-        char destination[260];
-        e = files.FullPath(ReadString(a[1]), destination);
-        if (!e)
-            e = files.store.Rename(absolute, destination);
-        break;
-    }
+    API(MoveFileA) e = files.Move(absolute, ReadString(a[1])); break;
     default:
         break;
     }

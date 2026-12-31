@@ -3,6 +3,7 @@
 #include "discovery.h"
 #include "../host_settings.h"
 #include "../host_smb.h"
+#include "../host_volume.h"
 #include "../../src/registry.h"
 #include <algorithm>
 #include <chrono>
@@ -43,6 +44,36 @@ template <size_t N> void Put(char (&out)[N], const std::string &text)
 }
 void Forget(std::string &secret) { std::fill(secret.begin(), secret.end(), '\0'); secret.clear(); }
 void Forget(HostSmb::Login &login) { Forget(login.password); }
+
+// A computer of a test (NEO98_TEST_SHARES) can be a folder: the folders in it
+// are its shares, and SHARE.login beside one holds the only user and password
+// that may open it.
+bool Folder(const std::string &address) { return address[0] == '/'; }
+U SharesOf(const std::string &address, const HostSmb::Login &login, std::vector<HostSmb::ShareInfo> &list, U seconds)
+{
+    if (!Folder(address)) return HostSmb::Shares(address, login, list, seconds);
+    std::error_code error;
+    for (const auto &one : std::filesystem::directory_iterator(address, error))
+        if (one.is_directory()) { list.emplace_back(); list.back().name = one.path().filename().string(); }
+    return error ? 53 : 0;
+}
+std::unique_ptr<Volume::Backend> OpenShare(const std::string &server, const std::string &address, const std::string &share, const HostSmb::Login &login, U &error, U seconds)
+{
+    if (!Folder(address)) return HostSmb::Open(server, address, share, login, error, seconds);
+    std::error_code none;
+    for (const auto &one : std::filesystem::directory_iterator(address, none))
+        if (one.is_directory() && Key(one.path().filename().string()) == Key(share))
+        {
+            std::ifstream who(one.path().string() + ".login");
+            HostSmb::Login only;
+            if (who >> only.user >> only.password && (only.user != login.user || only.password != login.password))
+            { error = login.user.empty() ? HostSmb::AccessDenied : HostSmb::LogonFailure; return nullptr; }
+            auto volume = std::make_unique<HostVolume::Drive>();
+            if (volume->Open(one.path().c_str(), true, "")) { error = 0; return volume; }
+        }
+    error = HostSmb::BadNetName;
+    return nullptr;
+}
 } // namespace
 
 // What the threads share. It outlives the service: a thread that waits for a
@@ -103,7 +134,7 @@ struct Service::Shared
         const std::string address = Address(server, seconds * 0.6);
         if (address.empty()) { error = 53; return nullptr; }
         HostSmb::Login login = given ? *given : Login(server);
-        auto volume = HostSmb::Open(server, address, HostSmb::FromGuest(share), login, error, U(std::max(1.0, seconds - Age(start))));
+        auto volume = OpenShare(server, address, HostSmb::FromGuest(share), login, error, U(std::max(1.0, seconds - Age(start))));
         if (volume && given) Remember(server, login);
         // The computer has another address now, perhaps.
         if (!volume && error == HostSmb::BadNetPath) { std::lock_guard<std::mutex> guard(lock); addresses.erase(Key(server)); }
@@ -143,7 +174,7 @@ struct Service::Shared
         {
             const std::string address = Online() ? Address(server, 5) : std::string();
             std::vector<HostSmb::ShareInfo> list;
-            answer.error = address.empty() ? 53 : HostSmb::Shares(address, login, list, 8);
+            answer.error = address.empty() ? 53 : SharesOf(address, login, list, 8);
             if (!answer.error && asked.flags & NS_LOGIN) Remember(server, login);
             std::sort(list.begin(), list.end(), [](const auto &a, const auto &b) { return Key(a.name) < Key(b.name); });
             for (const auto &one : list)
@@ -198,27 +229,33 @@ class Slot final : public Volume::Backend
         away = !volume; failed = Clock::now();
         return volume;
     }
+    // The provider sees the share as a drive, whatever name led here.
+    static std::string Local(const char *path)
+    {
+        const char *rest = path + (path[0] == '\\' ? Volume::ShareLength(path) : 2);
+        return std::string("S:") + (*rest ? rest : "\\");
+    }
     template <class Call> U Do(Call call) { U error = 0; auto live = Live(error); return live ? call(*live) : error; }
     bool Find(const char *path, Volume::Entry &out) override
     {
         const char *rest = path + (path[0] == '\\' ? Volume::ShareLength(path) : 2);
         if (!*rest || !rest[1]) { out = {}; out.attributes = 16; return true; }
-        U error = 0; auto live = Live(error); return live && live->Find(path, out);
+        U error = 0; auto live = Live(error); return live && live->Find(Local(path).c_str(), out);
     }
-    bool Child(const char *folder, U index, Volume::Entry &out) override { U error = 0; auto live = Live(error); return live && live->Child(folder, index, out); }
-    U Read(const char *path, U offset, void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Read(path, offset, buffer, size, done); }); }
-    U Write(const char *path, U offset, const void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Write(path, offset, buffer, size, done); }); }
-    U Resize(const char *path, U size) override { return Do([&](auto &v) { return v.Resize(path, size); }); }
-    U Create(const char *path, U attributes, bool folder, Volume::Entry &out) override { return Do([&](auto &v) { return v.Create(path, attributes, folder, out); }); }
-    U Remove(const char *path, bool folder, bool tombstone) override { return Do([&](auto &v) { return v.Remove(path, folder, tombstone); }); }
-    U Rename(const char *from, const char *to) override { return Do([&](auto &v) { return v.Rename(from, to); }); }
-    bool Import(const char *path) override { U error = 0; auto live = Live(error); return live && live->Import(path); }
+    bool Child(const char *folder, U index, Volume::Entry &out) override { U error = 0; auto live = Live(error); return live && live->Child(Local(folder).c_str(), index, out); }
+    U Read(const char *path, U offset, void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Read(Local(path).c_str(), offset, buffer, size, done); }); }
+    U Write(const char *path, U offset, const void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Write(Local(path).c_str(), offset, buffer, size, done); }); }
+    U Resize(const char *path, U size) override { return Do([&](auto &v) { return v.Resize(Local(path).c_str(), size); }); }
+    U Create(const char *path, U attributes, bool folder, Volume::Entry &out) override { return Do([&](auto &v) { return v.Create(Local(path).c_str(), attributes, folder, out); }); }
+    U Remove(const char *path, bool folder, bool tombstone) override { return Do([&](auto &v) { return v.Remove(Local(path).c_str(), folder, tombstone); }); }
+    U Rename(const char *from, const char *to) override { return Do([&](auto &v) { return v.Rename(Local(from).c_str(), Local(to).c_str()); }); }
+    bool Import(const char *path) override { U error = 0; auto live = Live(error); return live && live->Import(Local(path).c_str()); }
     bool Volatile() override { return true; }
-    U Stamp(const char *folder) override { U error = 0; auto live = Live(error); return live ? live->Stamp(folder) : 0; }
-    void Retain(const char *path) override { if (auto share = Now()) share->Retain(path); }
-    void Release(const char *path) override { if (auto share = Now()) share->Release(path); }
-    U SetAttributes(const char *path, U attributes) override { return Do([&](auto &v) { return v.SetAttributes(path, attributes); }); }
-    U SetTimes(const char *path, const Files::TimeStamp *times) override { return Do([&](auto &v) { return v.SetTimes(path, times); }); }
+    U Stamp(const char *folder) override { U error = 0; auto live = Live(error); return live ? live->Stamp(Local(folder).c_str()) : 0; }
+    void Retain(const char *path) override { if (auto share = Now()) share->Retain(Local(path).c_str()); }
+    void Release(const char *path) override { if (auto share = Now()) share->Release(Local(path).c_str()); }
+    U SetAttributes(const char *path, U attributes) override { return Do([&](auto &v) { return v.SetAttributes(Local(path).c_str(), attributes); }); }
+    U SetTimes(const char *path, const Files::TimeStamp *times) override { return Do([&](auto &v) { return v.SetTimes(Local(path).c_str(), times); }); }
     void Space(unsigned long long &total, unsigned long long &available) override { total = available = 0; U error = 0; if (auto live = Live(error)) live->Space(total, available); }
     const char *Label() override
     {

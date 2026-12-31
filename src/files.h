@@ -215,6 +215,9 @@ class Session
     char directories[26][260] = {};
     U FullPath(const char *path, char (&out)[260]) const;
     U SetDirectory(const char *path);
+    // MoveFile. Rename is that of DOS: on one drive only.
+    U Rename(const char *source, const char *destination);
+    U Move(const char *source, const char *destination);
     // "\\\\SERVER\\SHARE\\DIR" with a drive letter instead, for a program that
     // knows no other folders (Volume::Lend). False when it has no letter.
     bool Letter(char (&path)[260]) const;

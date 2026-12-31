@@ -570,7 +570,7 @@ def build_app(build=True, target=APP):
     build_icon(resources / 'Neo98.icns', target.with_name(target.name + '.icon'))
     write_release(resources, 'macos-arm64')
     commit = revision()
-    for name in ('NEO98HW.EXE', 'NEO98CAP.DRV', 'NEO98FF.DLL', 'CAMERA.EXE', 'CAMERA.LNK'):
+    for name in __import__('build_host_devices').FILES:
         shutil.copy2(ROOT / 'build/host-devices' / name, resources / name)
     for name in (('MEDIACTR.EXE', 'MEDIACTR.LNK', 'service.neo98')
                  if with_host_media() else ()):

@@ -716,7 +716,8 @@ def build_fast(source, name, *, compile_flags=(), link_flags=(), extra_inputs=()
         objects += compile_objects(ROOT, [ROOT / 'src/registry.cpp'], [*fast_flags, *STATE_FLAGS, '-DNEO98_NO_REGISTRY_IMAGE'], env, out / 'object-cache-fast')
     metal, frameworks = host_metal_objects(fast_flags, out / 'object-cache-fast')
     metal = [*metal, *fex_objects(fast_flags, out / 'object-cache-fast')]
-    if hives_only or source == 'test_cursor_bounds.cpp':
+    # The session of the Linux hosts has the shared folders of the network.
+    if hives_only or 'linux_session.h' in (ROOT / 'tools' / source).read_text(encoding='utf-8'):
         metal += network_objects(fast_flags, out / 'object-cache-fast')
     if linux_host():
         metal += compile_objects(ROOT, [ROOT / 'tools/host_state_alloc_linux.cpp'], fast_flags, env, out / 'object-cache-fast')
