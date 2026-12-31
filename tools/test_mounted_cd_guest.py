@@ -92,7 +92,7 @@ def main():
             'owned mount is reused without losing ownership': f'hdiutil reuse {owned}' in log,
             'invalid ISO, missing file and bad CUE show notices': log.count('HOST notice Could not mount CD-ROM') == 3,
             'the notice of an invalid ISO has both reasons': 'Neo98: the data track has no ISO 9660 volume descriptor' in log and 'macOS: hdiutil: attach failed' in log,
-            'failed inserts retain the menu medium': 'CD-ROM D: NEO98EXTERNAL' in log and 'CD-ROM D: NEO98OWNED' in log,
+            'failed inserts retain the menu medium': 'CD-ROM D: neo98external' in log and 'CD-ROM D: neo98owned' in log,
             'external mount remains readable after eject and quit': (mount / 'README.TXT').read_bytes() == b'external disc\r\n',
             'only the owned image is detached': log.count('HOST hdiutil detach ') == 1 and '(quit)' in log,
             'owned image is absent after quit': not any(Path(i['image-path']).resolve() == owned.resolve() for i in mounted_images()),
