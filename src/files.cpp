@@ -265,8 +265,9 @@ bool Store::Sealed(U node) const
     const U drive = DriveOf(node);
     return drive < 26 && volumes[drive].backend && !volumes[drive].writable;
 }
-// The letter of a share that Windows only knows by its name is no drive.
-bool Store::Drive(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return i < 26 && volumes[i].root != Invalid && !Volume::Hidden(letter); }
+// The letter of a share that Windows only knows by its name is no drive, until
+// a program that needs one was lent it.
+bool Store::Drive(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return i < 26 && volumes[i].root != Invalid && (!Volume::Hidden(letter) || Volume::Lent(letter)); }
 U Store::DriveMask() const { U mask = 0; for (U i = 0; i < 26; ++i) if (volumes[i].root != Invalid && !Volume::Hidden(char('A' + i))) mask |= 1u << i; return mask; }
 U Store::DriveType(char letter) const { const U i = Fold((unsigned char)letter) - 'A'; return Drive(letter) ? volumes[i].type : 1; }
 const char *Store::DriveLabel(char letter) const
@@ -752,7 +753,7 @@ U Store::Lookup(const char *path, U &node) const
     // the file functions of Windows 95 and 98 answer; only the calls that
     // take a drive (GetDiskFreeSpace, the IOCTLs of DOS) say "invalid drive".
     const U drive = Fold((unsigned char)letter) - 'A';
-    if (drive >= 26 || volumes[drive].root == Invalid || (path[0] != '\\' && Volume::Hidden(letter)))
+    if (drive >= 26 || volumes[drive].root == Invalid || (path[0] != '\\' && !Drive(letter)))
         return 3;
     // An empty CD-ROM drive: ERROR_NOT_READY, for the root as for any path.
     if (!volumes[drive].present)
@@ -1466,6 +1467,21 @@ void Session::Adopt(const char *absolute)
     if (previous < 26)
         strcpy(directories[previous], current);
     strcpy(current, absolute);
+}
+bool Session::Letter(char (&path)[260]) const
+{
+    const U share = Volume::ShareLength(path);
+    char letter = 0;
+    if (!share || !Volume::FindShare || Volume::FindShare(path, letter))
+        return path[0] && path[1] == ':';
+    Volume::Lend(letter);
+    path[0] = letter;
+    path[1] = ':';
+    if (path[share])
+        memmove(path + 2, path + share, strlen(path + share) + 1);
+    else
+        strcpy(path + 2, "\\");
+    return true;
 }
 const char *Session::Directory(char letter, char (&out)[260]) const
 {

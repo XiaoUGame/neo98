@@ -16,7 +16,7 @@ Slot slots[26];
 struct RemoteName
 {
     char name[RemoteCapacity] = {};
-    bool hidden = false;
+    bool hidden = false, lent = false;
 };
 RemoteName remotes[26];
 U Index(char letter)
@@ -28,6 +28,7 @@ U Index(char letter)
 } // namespace
 U (*FindShare)(const char *, char &) = nullptr;
 void (*MakeRoom)(char) = nullptr;
+void (*SharesChanged)() = nullptr;
 void Mount(char letter, Backend *backend, U type, bool writable)
 {
     const U index = Index(letter);
@@ -81,6 +82,19 @@ void SetRemote(char letter, const char *name, bool hidden)
     remotes[index] = RemoteName{};
     strcpy(remotes[index].name, name);
     remotes[index].hidden = hidden && *name;
+}
+bool Lent(char letter)
+{
+    const U index = Index(letter);
+    return index < 26 && remotes[index].lent;
+}
+void Lend(char letter)
+{
+    if (!Hidden(letter) || Lent(letter))
+        return;
+    remotes[Index(letter)].lent = true;
+    if (SharesChanged)
+        SharesChanged();
 }
 char LetterOf(const Backend *backend)
 {

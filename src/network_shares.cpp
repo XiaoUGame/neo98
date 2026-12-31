@@ -41,24 +41,32 @@ char Known(const char *path, U length)
     }
     return hidden;
 }
+// The volumes of the drives changed.
+void Changed()
+{
+    if (Volume::SharesChanged)
+        Volume::SharesChanged();
+}
 // A letter that is no drive, from the end of the alphabet, where neither
-// Windows nor a person looks for the next one. When every letter is taken,
-// the share that nothing has open gives way.
+// Windows nor a person looks for the next one. Z: comes last: in a DOS
+// machine it is the machine's own. When every letter is taken, the share that
+// nothing has open gives way.
+constexpr char Places[] = "YXWVUTSRQPONMLKJIHGFEDZ";
 char Free()
 {
-    for (char letter = 'Z'; letter > 'C'; --letter)
-        if (!Volume::Exists(letter))
-            return letter;
-    for (char letter = 'Z'; letter > 'C'; --letter)
-        if (Volume::Hidden(letter) && !Files::System().Busy(letter))
+    for (const char *letter = Places; *letter; ++letter)
+        if (!Volume::Exists(*letter))
+            return *letter;
+    for (const char *letter = Places; *letter; ++letter)
+        if (Volume::Hidden(*letter) && !Volume::Lent(*letter) && !Files::System().Busy(*letter))
         {
-            auto *volume = Volume::Mounted(letter);
-            Volume::SetRemote(letter, "", false);
-            Volume::Mount(letter, nullptr, 4);
-            Files::System().ChangeMedium(letter);
+            auto *volume = Volume::Mounted(*letter);
+            Volume::SetRemote(*letter, "", false);
+            Volume::Mount(*letter, nullptr, 4);
+            Files::System().ChangeMedium(*letter);
             if (provider && volume)
                 provider->Release(volume);
-            return letter;
+            return *letter;
         }
     return 0;
 }
@@ -108,9 +116,9 @@ void Yield(char letter)
     strcpy(name, Volume::Remote(letter));
     auto *volume = Volume::Mounted(letter);
     char other = 0;
-    for (char c = 'Z'; c > 'C' && !other; --c)
-        if (!Volume::Exists(c))
-            other = c;
+    for (const char *c = Places; *c && !other; ++c)
+        if (!Volume::Exists(*c))
+            other = *c;
     Volume::SetRemote(letter, "", false); // before Mount, which asks here again
     if (!other)
     {
@@ -149,6 +157,7 @@ U Disconnect(X86::Application &app, const NS_Request &request)
         Files::System().ChangeMedium(letter);
     else
         app.ChangeMedium(letter);
+    Changed();
     if (provider && volume)
         provider->Release(volume);
     return 0;
@@ -198,7 +207,7 @@ U Connected(X86::Application &app, const NS_Request &request, Volume::Backend *v
         provider->Release(volume);
         return 8;
     }
-    if (letter < 'A' || letter > 'Z' || letter == 'C' || (Volume::Exists(letter) && !Volume::Hidden(letter)))
+    if (letter < 'A' || letter > 'Z' || letter == 'C' || (Volume::Exists(letter) && (!Volume::Hidden(letter) || Volume::Lent(letter))))
     {
         provider->Release(volume);
         return 85; // ERROR_ALREADY_ASSIGNED
@@ -206,7 +215,10 @@ U Connected(X86::Application &app, const NS_Request &request, Volume::Backend *v
     Volume::Mount(letter, volume, 4); // a hidden share moves away here
     Volume::SetRemote(letter, name, false);
     if (app.ChangeMedium(letter))
+    {
+        Changed();
         return 0;
+    }
     Volume::SetRemote(letter, "", false);
     Volume::Mount(letter, nullptr, 4);
     provider->Release(volume);

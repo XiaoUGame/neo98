@@ -7966,6 +7966,7 @@ bool Application::Win16DosCall(unsigned &result)
         char previous[260];
         CopyText(previous, files.current, sizeof previous);
         unsigned error = name ? files.SetDirectory(ReadString(name)) : 3u;
+        if (!error) files.Letter(files.current);
         // Unlike SetCurrentDirectoryA, DOS CHDIR on another drive changes
         // that drive's saved directory without selecting it as default.
         if (!error && files.current[0] != previous[0])

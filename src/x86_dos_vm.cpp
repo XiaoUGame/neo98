@@ -386,13 +386,13 @@ void Application::DosVmWindowsFolder(char (&out)[260])
 bool Application::DosVmPath(const char *guest, char (&out)[260])
 {
     char full[260];
-    if (files.FullPath(guest, full)) return false;
+    // A folder of the network has a letter in DOS.
+    if (files.FullPath(guest, full) || !files.Letter(full)) return false;
     unsigned n = 0;
     out[0] = 0;
     char prefix[260] = {};
     const char *p = full;
     // Drive letter and colon.
-    if (!(p[0] && p[1] == ':')) return false;
     prefix[0] = out[0] = (char)(p[0] & 0x5f);
     prefix[1] = out[1] = ':';
     n = 2;

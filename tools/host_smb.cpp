@@ -284,28 +284,46 @@ class Share final : public Volume::Backend
         for (unsigned char c : name) if (c == '~' || c == '_' || c >= 0x80) return false;
         return true;
     }
+    // What the listings and the open files are kept by: the long names in
+    // capitals. A DOS program names a folder by its alias, sometimes by both
+    // names in one call.
+    std::string Key(const std::string &path)
+    {
+        if (path.find('~') == std::string::npos) return Upper(path);
+        std::string key;
+        Follow(path, [&](const std::string &part, const Item *item) { Add(key, item ? Upper(item->entry.name) : Upper(part), '\\'); });
+        return key;
+    }
     // The path on the server. An alias, or a name with a letter that Windows'
     // code page does not have, is looked up in the listing of its directory.
     std::string Spelled(const std::string &path)
     {
-        std::string out, walked;
+        std::string out;
+        Follow(path, [&](const std::string &part, const Item *item) { Add(out, item ? item->spelled : FromGuest(part), '/'); });
+        return out;
+    }
+    static void Add(std::string &path, const std::string &part, char slash)
+    {
+        if (!path.empty()) path += slash;
+        path += part;
+    }
+    // Each name of a path with what the listing of its directory knows of it.
+    template <class Visit> void Follow(const std::string &path, Visit visit)
+    {
+        std::string walked;
         for (size_t at = 0; at < path.size();)
         {
             size_t end = path.find('\\', at);
             if (end == std::string::npos) end = path.size();
-            const std::string part = path.substr(at, end - at);
-            const std::string capital = Upper(walked);
-            const auto known = listings.find(capital);
-            const Item *item = known == listings.end() ? nullptr : known->second.Find(Upper(part));
+            const std::string part = path.substr(at, end - at), capital = Upper(part);
+            const auto known = listings.find(walked);
+            const Item *item = known == listings.end() ? nullptr : known->second.Find(capital);
             if (!item && !Plain(part))
-                if (const auto *listing = List(walked)) item = listing->Find(Upper(part));
-            if (!out.empty()) out += '/';
-            out += item ? item->spelled : FromGuest(part);
-            if (!walked.empty()) walked += '\\';
-            walked += part;
+                if (const auto *listing = List(walked)) item = listing->Find(capital);
+            visit(part, item);
+            Add(walked, item ? Upper(item->entry.name) : capital, '\\');
             at = end + 1;
         }
-        return out;
     }
     static U Attributes(const smb2_stat_64 &info)
     {
@@ -351,9 +369,10 @@ class Share final : public Volume::Backend
     // The directory as the server has it now, or not longer ago than `Fresh`.
     const Listing *List(const std::string &path)
     {
-        const std::string key = Upper(path);
+        const std::string key = Key(path);
         const auto known = listings.find(key);
-        if (known != listings.end() && Recent(known->second)) return &known->second;
+        const bool again = known != listings.end();
+        if (again && Recent(known->second)) return &known->second;
         const std::string spelled = Spelled(path);
         Reply reply;
         const U error = Ask([&](smb2_context *c, Reply &r) { return smb2_opendir_async(c, spelled.c_str(), Reply::Done, &r); }, &reply);
@@ -382,7 +401,7 @@ class Share final : public Volume::Backend
             }
             if (next.names.count(Upper(name))) continue;
             Describe(name, found->st, item.entry);
-            Current(path.empty() ? name : path + "\\" + name, item.entry);
+            Current(key.empty() ? Upper(name) : key + "\\" + Upper(name), item.entry);
             add(item.entry.name, strlen(item.entry.name)); add(&item.entry.size, 4); add(&item.entry.attributes, 4); add(&item.entry.times[2], sizeof item.entry.times[2]);
             next.names.emplace(Upper(name), next.items.size());
             next.items.push_back(std::move(item));
@@ -391,20 +410,20 @@ class Share final : public Volume::Backend
         for (size_t i = 0; i < next.items.size(); ++i)
             if (next.items[i].entry.alias[0]) next.names.emplace(Upper(next.items[i].entry.alias), i);
         next.stamp = sum | 1;
-        if (listings.size() >= Directories && known == listings.end())
+        if (listings.size() >= Directories && !again)
             listings.erase(std::min_element(listings.begin(), listings.end(), [](const auto &a, const auto &b) { return a.second.read < b.second.read; }));
         return &(listings[key] = std::move(next));
     }
     // The size of a file we write is known here before the server puts it
     // into its directory.
-    void Current(const std::string &path, Volume::Entry &entry) const
+    void Current(const std::string &key, Volume::Entry &entry) const
     {
-        const auto open = files.find(Upper(path));
+        const auto open = files.find(key);
         if (open != files.end() && open->second.writable) entry.size = U(std::min<unsigned long long>(open->second.size, 0xffffffffull));
     }
     void Changed(const std::string &path)
     {
-        listings.erase(Upper(Parent(path)));
+        listings.erase(Key(Parent(path)));
         measured = {};
     }
     void Close(std::unordered_map<std::string, OpenFile>::iterator which)
@@ -435,7 +454,7 @@ class Share final : public Volume::Backend
     }
     void Leave(const std::string &path)
     {
-        const std::string key = Upper(path);
+        const std::string key = Key(path);
         for (bool again = true; again;)
         {
             again = false;
@@ -446,7 +465,7 @@ class Share final : public Volume::Backend
     }
     U Handle(const std::string &path, bool write, OpenFile *&out)
     {
-        const std::string key = Upper(path);
+        const std::string key = Key(path);
         auto found = files.find(key);
         if (found != files.end() && smb && (found->second.writable || !write))
         {
@@ -560,7 +579,7 @@ class Share final : public Volume::Backend
         // Asked at the start of every listing, which is new unless another one
         // of the same moment is there.
         const std::string path = Inside(directory);
-        if (const auto known = listings.find(Upper(path)); known != listings.end()) known->second.used = {};
+        if (const auto known = listings.find(Key(path)); known != listings.end()) known->second.used = {};
         const auto *listing = List(path);
         return listing ? listing->stamp : 0;
     }
@@ -570,7 +589,7 @@ class Share final : public Volume::Backend
         const std::string path = Inside(absolute);
         if (path.empty()) { out = {}; out.attributes = 16; return true; }
         const std::string name = Leaf(path), parent = Parent(path);
-        const auto known = listings.find(Upper(parent));
+        const auto known = listings.find(Key(parent));
         const bool fresh = known != listings.end() && Recent(known->second);
         if (fresh || !Plain(name))
         {
@@ -578,20 +597,20 @@ class Share final : public Volume::Backend
             const auto *item = listing ? listing->Find(Upper(name)) : nullptr;
             if (!item) return false;
             out = item->entry;
-            Current(Parent(path).empty() ? std::string(out.name) : parent + "\\" + out.name, out);
+            Current(Key(path), out);
             return true;
         }
         smb2_stat_64 info = {};
         const std::string spelled = Spelled(path);
         if (Ask([&](smb2_context *c, Reply &r) { return smb2_stat_async(c, spelled.c_str(), &info, Reply::Done, &r); })) return false;
         Describe(name, info, out);
-        Current(path, out);
+        Current(Key(path), out);
         return true;
     }
     bool Child(const char *directory, U index, Volume::Entry &out) override
     {
         std::lock_guard<std::recursive_mutex> guard(lock);
-        const std::string path = Inside(directory), key = Upper(path);
+        const std::string path = Inside(directory), key = Key(path);
         const auto known = listings.find(key);
         // The rest of a listing comes from the one its beginning came from.
         const auto *listing = index && known != listings.end() ? &known->second : List(path);
@@ -628,7 +647,7 @@ class Share final : public Volume::Backend
             if (error) return done ? 0 : error;
             if (!count) break;
             bytes.resize(count);
-            const auto kept = files.find(Upper(path));
+            const auto kept = files.find(Key(path));
             if (kept == files.end()) return NetNameDeleted;
             kept->second.ahead = std::move(bytes);
             kept->second.ahead_at = at;
@@ -651,11 +670,11 @@ class Share final : public Volume::Backend
             const U error = Transfer(path, true, [&](smb2_context *c, smb2fh *f, Reply &r) { return smb2_pwrite_async(c, f, static_cast<const unsigned char *>(buffer) + done, part, at, Reply::Done, &r); }, count);
             if (error) return error;
             if (!count) return 29; // write fault
-            const auto kept = files.find(Upper(path));
+            const auto kept = files.find(Key(path));
             if (kept != files.end()) { kept->second.ahead.clear(); kept->second.size = std::max(kept->second.size, at + count); }
             done += count;
         }
-        if (const auto known = listings.find(Upper(Parent(path))); known != listings.end()) known->second.read = known->second.used = {};
+        if (const auto known = listings.find(Key(Parent(path))); known != listings.end()) known->second.read = known->second.used = {};
         measured = {};
         return 0;
     }
@@ -666,7 +685,7 @@ class Share final : public Volume::Backend
         U count = 0;
         const U error = Transfer(path, true, [&](smb2_context *c, smb2fh *f, Reply &r) { return smb2_ftruncate_async(c, f, size, Reply::Done, &r); }, count);
         if (error) return error;
-        const auto kept = files.find(Upper(path));
+        const auto kept = files.find(Key(path));
         if (kept != files.end()) { kept->second.ahead.clear(); kept->second.size = size; }
         Changed(path);
         return 0;
@@ -689,7 +708,7 @@ class Share final : public Volume::Backend
                 file.file = static_cast<smb2fh *>(reply.data);
                 file.writable = true;
                 file.used = Clock::now();
-                files[Upper(path)] = std::move(file);
+                files[Key(path)] = std::move(file);
             }
         }
         Changed(path);
@@ -707,11 +726,11 @@ class Share final : public Volume::Backend
     U Remove(const char *absolute, bool directory, bool) override
     {
         std::lock_guard<std::recursive_mutex> guard(lock);
-        const std::string path = Inside(absolute), spelled = Spelled(path);
+        const std::string path = Inside(absolute), spelled = Spelled(path), key = Key(path);
         Leave(path);
         const U error = Ask([&](smb2_context *c, Reply &r) { return directory ? smb2_rmdir_async(c, spelled.c_str(), Reply::Done, &r) : smb2_unlink_async(c, spelled.c_str(), Reply::Done, &r); });
         Changed(path);
-        listings.erase(Upper(path));
+        listings.erase(key);
         return error;
     }
     U Rename(const char *source, const char *destination) override
@@ -723,21 +742,20 @@ class Share final : public Volume::Backend
         Leave(from);
         Leave(to);
         const U error = Ask([&](smb2_context *c, Reply &r) { return smb2_rename_async(c, old_name.c_str(), new_name.c_str(), Reply::Done, &r); });
-        Changed(from);
-        Changed(to);
         // What was below a renamed directory has another path now.
         listings.clear();
+        measured = {};
         return error;
     }
     void Retain(const char *absolute) override
     {
         std::lock_guard<std::recursive_mutex> guard(lock);
-        ++held[Upper(Inside(absolute))];
+        ++held[Key(Inside(absolute))];
     }
     void Release(const char *absolute) override
     {
         std::lock_guard<std::recursive_mutex> guard(lock);
-        const std::string key = Upper(Inside(absolute));
+        const std::string key = Key(Inside(absolute));
         const auto found = held.find(key);
         if (found == held.end() || --found->second) return;
         held.erase(found);

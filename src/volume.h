@@ -101,6 +101,14 @@ constexpr U RemoteCapacity = 148; // two backslashes, 63, a backslash, 80
 const char *Remote(char letter);
 bool Hidden(char letter);
 void SetRemote(char letter, const char *name, bool hidden);
+// DOS programs and those of 16 bits know a folder by a drive letter only. One
+// that starts on a share known by its name is lent the hidden letter: from
+// then on the letter is a drive for whoever names it, and stays the share's.
+// The list of the drives (GetLogicalDrives, My Computer) goes without it.
+bool Lent(char letter);
+void Lend(char letter);
+// The host hears of a share that became a drive, for its DOS machines.
+extern void (*SharesChanged)();
 // The letter a provider is mounted under, 0 for none.
 char LetterOf(const Backend *);
 // The two questions of the file store to src/network_shares.cpp; unset, a

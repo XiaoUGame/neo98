@@ -33,7 +33,9 @@ int main(int argc, char **argv)
     const std::string address = argv[1], folder = argv[4];
     const HostSmb::Login user{argv[2], argv[3]}, guest;
     std::vector<HostSmb::ShareInfo> shares;
-    U error = HostSmb::Shares(address, guest, shares);
+    // Samba starts the program that lists them at the first question.
+    U error = 59;
+    for (int attempt = 0; attempt < 5 && error; ++attempt) error = HostSmb::Shares(address, guest, shares);
     std::string seen;
     for (const auto &share : shares) seen += share.name + (share.special ? "* " : " ");
     CHECK(!error && seen.find("files ") != std::string::npos && seen.find("open ") != std::string::npos && seen.find("hidden$* ") != std::string::npos, "shares for a guest: %s(error %u)", seen.c_str(), error);
@@ -109,6 +111,15 @@ int main(int argc, char **argv)
     CHECK(listed.find("__.txt") != std::string::npos && listed.find("\xe9t\xe9.txt") != std::string::npos, "names Windows cannot write and names of a Mac");
     CHECK(!files.Open("Y:\\Papers \xe9\\__.txt", 1, 1, 3, 0, h, status) && !files.Read(h, &back[0], 10, done) && back.substr(0, done) == "nihon", "still open");
     files.Close(h);
+    // A DOS program names a folder by its alias and by its name in turn.
+    CHECK(!store.Lookup("Y:\\Papers \xe9", node) && store.Get(node)->alias[0], "the folder's alias %s", store.Get(node)->alias);
+    const std::string shorter = std::string("Y:\\") + store.Get(node)->alias, longer = "Y:\\Papers \xe9";
+    Volume::Entry entry;
+    drive->Stamp(longer.c_str());
+    drive->Stamp(shorter.c_str());
+    CHECK(!drive->Create((longer + "\\both.txt").c_str(), 32, false, entry) && drive->Find((shorter + "\\BOTH.TXT").c_str(), entry), "a file made in the one is in the other");
+    CHECK(!drive->Write((shorter + "\\BOTH.TXT").c_str(), 0, "both", 4, done) && drive->Find((longer + "\\both.txt").c_str(), entry) && entry.size == 4, "with its size");
+    CHECK(!drive->Remove((shorter + "\\BOTH.TXT").c_str(), false, false) && !drive->Find((longer + "\\both.txt").c_str(), entry), "and gone from both");
     CHECK(!store.Rename("Y:\\Letter to Bob.txt", "Y:\\Papers \xe9\\Letter.txt") && Slurp(folder + "/Papers é/Letter.txt") == text && access((folder + "/Letter to Bob.txt").c_str(), F_OK), "moved into the folder");
     CHECK(!store.Attributes("Y:\\Papers \xe9\\Letter.txt", 33), "read-only");
     CHECK(store.Remove("Y:\\Papers \xe9\\Letter.txt", false) == 5, "cannot be removed then");

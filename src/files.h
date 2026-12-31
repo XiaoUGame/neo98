@@ -215,6 +215,9 @@ class Session
     char directories[26][260] = {};
     U FullPath(const char *path, char (&out)[260]) const;
     U SetDirectory(const char *path);
+    // "\\\\SERVER\\SHARE\\DIR" with a drive letter instead, for a program that
+    // knows no other folders (Volume::Lend). False when it has no letter.
+    bool Letter(char (&path)[260]) const;
     // The remembered directory of one drive, "X:\\" when none was set.
     const char *Directory(char letter, char (&out)[260]) const;
     // Takes an already resolved directory as the current one, parking the

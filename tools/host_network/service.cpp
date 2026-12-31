@@ -174,16 +174,21 @@ namespace
 class Slot final : public Volume::Backend
 {
   public:
-    std::shared_ptr<Volume::Backend> volume;
+    using Share = std::shared_ptr<Volume::Backend>;
+    void Set(Share share) { std::lock_guard<std::mutex> guard(lock); volume.swap(share); }
+    Share Now() { std::lock_guard<std::mutex> guard(lock); return volume; }
     std::string user;
     bool taken = false;
-    std::function<std::shared_ptr<Volume::Backend>(const std::string &, const std::string &, U &)> open;
+    std::function<Share(const std::string &, const std::string &, U &)> open;
     std::function<bool()> online;
 
-    Volume::Backend *Live(U &error)
+    // A DOS program asks from the thread of its machine: the share it got
+    // stays for the call, also when Windows disconnects it meanwhile.
+    Share Live(U &error)
     {
         if (online && !online()) { error = 64; return nullptr; }
-        if (volume) return volume.get();
+        std::lock_guard<std::mutex> guard(lock);
+        if (volume) return volume;
         // Not for every file a program asks for.
         if (away && Age(failed) < 8) { error = 64; return nullptr; }
         const std::string name = Volume::Remote(Volume::LetterOf(this));
@@ -191,30 +196,30 @@ class Slot final : public Volume::Backend
         if (!open || middle == std::string::npos) { error = 64; return nullptr; }
         volume = open(name.substr(2, middle - 2), name.substr(middle + 1), error);
         away = !volume; failed = Clock::now();
-        return volume.get();
+        return volume;
     }
-    template <class Call> U Do(Call call) { U error = 0; auto *live = Live(error); return live ? call(*live) : error; }
+    template <class Call> U Do(Call call) { U error = 0; auto live = Live(error); return live ? call(*live) : error; }
     bool Find(const char *path, Volume::Entry &out) override
     {
         const char *rest = path + (path[0] == '\\' ? Volume::ShareLength(path) : 2);
         if (!*rest || !rest[1]) { out = {}; out.attributes = 16; return true; }
-        U error = 0; auto *live = Live(error); return live && live->Find(path, out);
+        U error = 0; auto live = Live(error); return live && live->Find(path, out);
     }
-    bool Child(const char *folder, U index, Volume::Entry &out) override { U error = 0; auto *live = Live(error); return live && live->Child(folder, index, out); }
+    bool Child(const char *folder, U index, Volume::Entry &out) override { U error = 0; auto live = Live(error); return live && live->Child(folder, index, out); }
     U Read(const char *path, U offset, void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Read(path, offset, buffer, size, done); }); }
     U Write(const char *path, U offset, const void *buffer, U size, U &done) override { done = 0; return Do([&](auto &v) { return v.Write(path, offset, buffer, size, done); }); }
     U Resize(const char *path, U size) override { return Do([&](auto &v) { return v.Resize(path, size); }); }
     U Create(const char *path, U attributes, bool folder, Volume::Entry &out) override { return Do([&](auto &v) { return v.Create(path, attributes, folder, out); }); }
     U Remove(const char *path, bool folder, bool tombstone) override { return Do([&](auto &v) { return v.Remove(path, folder, tombstone); }); }
     U Rename(const char *from, const char *to) override { return Do([&](auto &v) { return v.Rename(from, to); }); }
-    bool Import(const char *path) override { U error = 0; auto *live = Live(error); return live && live->Import(path); }
+    bool Import(const char *path) override { U error = 0; auto live = Live(error); return live && live->Import(path); }
     bool Volatile() override { return true; }
-    U Stamp(const char *folder) override { U error = 0; auto *live = Live(error); return live ? live->Stamp(folder) : 0; }
-    void Retain(const char *path) override { if (volume) volume->Retain(path); }
-    void Release(const char *path) override { if (volume) volume->Release(path); }
+    U Stamp(const char *folder) override { U error = 0; auto live = Live(error); return live ? live->Stamp(folder) : 0; }
+    void Retain(const char *path) override { if (auto share = Now()) share->Retain(path); }
+    void Release(const char *path) override { if (auto share = Now()) share->Release(path); }
     U SetAttributes(const char *path, U attributes) override { return Do([&](auto &v) { return v.SetAttributes(path, attributes); }); }
     U SetTimes(const char *path, const Files::TimeStamp *times) override { return Do([&](auto &v) { return v.SetTimes(path, times); }); }
-    void Space(unsigned long long &total, unsigned long long &available) override { total = available = 0; U error = 0; if (auto *live = Live(error)) live->Space(total, available); }
+    void Space(unsigned long long &total, unsigned long long &available) override { total = available = 0; U error = 0; if (auto live = Live(error)) live->Space(total, available); }
     const char *Label() override
     {
         const char *name = Volume::Remote(Volume::LetterOf(this)), *share = strrchr(name, '\\');
@@ -222,11 +227,13 @@ class Slot final : public Volume::Backend
         return label;
     }
     bool SetLabel(const char *) override { return false; }
-    U Serial() override { U error = 0; auto *live = Live(error); return live ? live->Serial() : 0; }
-    void Flush() override { if (volume) volume->Flush(); }
+    U Serial() override { U error = 0; auto live = Live(error); return live ? live->Serial() : 0; }
+    void Flush() override { if (auto share = Now()) share->Flush(); }
     const char *Description() const override { return "a shared folder"; }
 
   private:
+    std::mutex lock;
+    Share volume;
     char label[12] = {};
     bool away = false;
     Clock::time_point failed{};
@@ -293,7 +300,7 @@ Volume::Backend *Service::Connect(const char *server, const char *share, U &erro
     }
     auto *slot = Take();
     if (!slot) { error = 8; return nullptr; }
-    slot->volume = std::move(volume);
+    slot->Set(std::move(volume));
     slot->user = shared->Login(server).user;
     error = 0;
     return slot;
@@ -301,7 +308,7 @@ Volume::Backend *Service::Connect(const char *server, const char *share, U &erro
 void Service::Release(Volume::Backend *volume)
 {
     for (auto &slot : slots)
-        if (&slot == volume) { slot.volume.reset(); slot.user.clear(); slot.taken = false; }
+        if (&slot == volume) { slot.Set(nullptr); slot.user.clear(); slot.taken = false; }
 }
 void Service::User(const Volume::Backend *volume, char (&out)[128])
 {
@@ -346,7 +353,7 @@ U Service::Result(U ticket, NS_Answer &answer, NS_Request &asked, Volume::Backen
     if (!job->volume) return 0;
     auto *slot = Take();
     if (!slot) { answer.error = 8; return 0; }
-    slot->volume = std::move(job->volume);
+    slot->Set(std::move(job->volume));
     slot->user = asked.flags & NS_LOGIN ? HostSmb::FromGuest(asked.user) : shared->Login(asked.server).user;
     volume = slot;
     return 0;
