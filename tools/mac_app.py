@@ -64,6 +64,7 @@ SETUP_FILES = ('setup_win98.py', 'direct_setup.py', 'win98_import.py', 'win98_c.
 SETUP_DIRECTORIES = ('freedos_boot', 'direct_setup')
 SYSTEM_PREFIXES = ('/usr/lib/', '/System/')
 
+import build_host_devices  # noqa: E402
 from included_soundfont import install as install_soundfont  # noqa: E402
 
 
@@ -571,7 +572,7 @@ def build_app(build=True, target=APP):
     build_icon(resources / 'Neo98.icns', target.with_name(target.name + '.icon'))
     write_release(resources, 'macos-arm64')
     commit = revision()
-    for name in __import__('build_host_devices').FILES:
+    for name in build_host_devices.FILES:
         shutil.copy2(ROOT / 'build/host-devices' / name, resources / name)
     for name in (('MEDIACTR.EXE', 'MEDIACTR.LNK', 'service.neo98')
                  if with_host_media() else ()):

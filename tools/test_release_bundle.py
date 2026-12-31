@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+import build_host_devices
 import check_release_bundle as bundle
 import linux_app
 import mac_app
@@ -154,7 +155,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('')
-            for name in __import__('build_host_devices').FILES:
+            for name in build_host_devices.FILES:
                 path = root / 'build/host-devices' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b'device')
