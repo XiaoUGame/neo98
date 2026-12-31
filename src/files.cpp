@@ -234,16 +234,19 @@ void Store::Refresh(U node, const Volume::Entry &entry) const
     strcpy(n.alias, entry.alias);
 }
 // The start of a listing: when the directory changed behind the table, every
-// entry the table has of it is checked and the directory is read again.
-void Store::Sync(U directory) const
+// entry the table has of it is checked and the directory is read again. An
+// error when a share does not answer: what the table has of it stays.
+U Store::Sync(U directory) const
 {
     auto *backend = Provider(directory);
     char path[260];
     if (!backend || !Path(directory, path))
-        return;
+        return 0;
     const U stamp = backend->Stamp(path);
+    if (const U error = stamp ? 0 : backend->Refusal(path))
+        return error;
     if (stamp == nodes[directory].stamp)
-        return;
+        return 0;
     nodes[directory].stamp = stamp;
     for (U i = 1; i < capacity; ++i)
     {
@@ -259,6 +262,7 @@ void Store::Sync(U directory) const
             Forget(i);
     }
     nodes[directory].populated = false;
+    return 0;
 }
 bool Store::Sealed(U node) const
 {
@@ -1276,8 +1280,8 @@ U Store::Enumerate(U directory, U index, U &node) const
 {
     if (!Get(directory) || !(nodes[directory].attributes & 16))
         return 3;
-    if (!index && Live(directory))
-        Sync(directory);
+    if (const U error = index ? 0 : Reach(directory))
+        return error;
     Populate(directory);
     for (U i = 1; i < capacity; ++i)
         if (nodes[i].used && !nodes[i].tombstone && nodes[i].parent == directory && !index--)
@@ -1287,10 +1291,11 @@ U Store::Enumerate(U directory, U index, U &node) const
         }
     return 18;
 }
+U Store::Reach(U directory) const { return Live(directory) ? Sync(directory) : 0; }
 U Store::EnumerateNext(U directory, U &cursor, U &node) const
 {
     if (!Get(directory) || !(nodes[directory].attributes & 16)) return 3;
-    if (!cursor && Live(directory)) Sync(directory);
+    if (const U error = cursor ? 0 : Reach(directory)) return error;
     Populate(directory);
     if (!cursor) cursor=1;
     while (cursor<capacity) {

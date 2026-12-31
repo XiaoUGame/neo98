@@ -252,6 +252,7 @@ class Slot final : public Volume::Backend
     bool Import(const char *path) override { U error = 0; auto live = Live(error); return live && live->Import(Local(path).c_str()); }
     bool Volatile() override { return true; }
     U Stamp(const char *folder) override { U error = 0; auto live = Live(error); return live ? live->Stamp(Local(folder).c_str()) : 0; }
+    U Refusal(const char *folder) override { return Do([&](auto &v) { return v.Refusal(Local(folder).c_str()); }); }
     void Retain(const char *path) override { if (auto share = Now()) share->Retain(Local(path).c_str()); }
     void Release(const char *path) override { if (auto share = Now()) share->Release(Local(path).c_str()); }
     U SetAttributes(const char *path, U attributes) override { return Do([&](auto &v) { return v.SetAttributes(Local(path).c_str(), attributes); }); }

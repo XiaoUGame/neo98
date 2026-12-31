@@ -141,6 +141,12 @@ def main():
                         os.kill(pid, signal.SIGTERM)
                 test.stdin.write('\n')
                 test.stdin.flush()
+            elif line.startswith('END THE SERVER'):
+                os.killpg(server.pid, signal.SIGTERM)
+                server.wait(10)
+                server = None
+                test.stdin.write('\n')
+                test.stdin.flush()
             elif not line.startswith('ok'):
                 print(line, end='')
         code = test.wait(60)

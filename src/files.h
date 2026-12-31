@@ -126,6 +126,9 @@ class Store
     // A search cursor names a stable slot, so deleting a returned entry does
     // not shift the remaining entries past the caller. Start at zero.
     U EnumerateNext(U directory, U &cursor, U &node) const;
+    // Why a directory can't be listed, one of a share whose server does not
+    // answer for example, or 0.
+    U Reach(U directory) const;
     void DataSpace(U&total,U&available) const;
     // Watch registration for the change-notification provider. Observers see
     // every mutation of this shared volume, including their own process's.
@@ -182,7 +185,7 @@ class Store
     bool Live(U node) const;
     bool Forget(U node) const;
     void Refresh(U node, const Volume::Entry &entry) const;
-    void Sync(U directory) const;
+    U Sync(U directory) const;
     void Drop(U node) const;
     void Persist(U node) const;
     Volume::Backend *Provider(U node) const;

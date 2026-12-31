@@ -219,6 +219,7 @@ class Share final : public Volume::Backend
     std::unordered_map<std::string, unsigned> held;
     unsigned long long total_bytes = 0, free_bytes = 0;
     Clock::time_point measured{};
+    U refusal = 0; // why the last directory could not be listed
 
     // The connection is gone, and with it every open file of the server.
     void Lose()
@@ -376,7 +377,7 @@ class Share final : public Volume::Backend
         const std::string spelled = Spelled(path);
         Reply reply;
         const U error = Ask([&](smb2_context *c, Reply &r) { return smb2_opendir_async(c, spelled.c_str(), Reply::Done, &r); }, &reply);
-        if (error || !reply.data) { listings.erase(key); return nullptr; }
+        if (error || !reply.data) { refusal = error == 2 ? 3 : error ? error : 5; listings.erase(key); return nullptr; }
         Listing next;
         next.read = next.used = Clock::now();
         auto *directory = static_cast<smb2dir *>(reply.data);
@@ -583,6 +584,11 @@ class Share final : public Volume::Backend
         const auto *listing = List(path);
         return listing ? listing->stamp : 0;
     }
+    U Refusal(const char *directory) override
+    {
+        std::lock_guard<std::recursive_mutex> guard(lock);
+        return List(Inside(directory)) ? 0 : refusal;
+    }
     bool Find(const char *absolute, Volume::Entry &out) override
     {
         std::lock_guard<std::recursive_mutex> guard(lock);
@@ -591,18 +597,21 @@ class Share final : public Volume::Backend
         const std::string name = Leaf(path), parent = Parent(path);
         const auto known = listings.find(Key(parent));
         const bool fresh = known != listings.end() && Recent(known->second);
-        if (fresh || !Plain(name))
+        const auto listed = [&](const Listing *listing)
         {
-            const auto *listing = fresh ? &known->second : List(parent);
             const auto *item = listing ? listing->Find(Upper(name)) : nullptr;
             if (!item) return false;
             out = item->entry;
             Current(Key(path), out);
             return true;
-        }
+        };
+        if (fresh || !Plain(name)) return listed(fresh ? &known->second : List(parent));
         smb2_stat_64 info = {};
         const std::string spelled = Spelled(path);
-        if (Ask([&](smb2_context *c, Reply &r) { return smb2_stat_async(c, spelled.c_str(), &info, Reply::Done, &r); })) return false;
+        const U error = Ask([&](smb2_context *c, Reply &r) { return smb2_stat_async(c, spelled.c_str(), &info, Reply::Done, &r); });
+        // What this user may not open is there all the same.
+        if (error == AccessDenied) return listed(List(parent));
+        if (error) return false;
         Describe(name, info, out);
         Current(Key(path), out);
         return true;

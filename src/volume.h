@@ -61,6 +61,9 @@ struct Backend
     // changes when the directory changed other than through the store).
     virtual bool Volatile() { return false; }
     virtual U Stamp(const char *directory) { (void)directory; return 0; }
+    // Asked after a Stamp of 0: why the directory can't be listed, as a Win32
+    // error. A shared folder has a server that may not answer.
+    virtual U Refusal(const char *directory) { (void)directory; return 0; }
     // A handle of the store opened the file, or closed it. A volatile
     // provider keeps a file of the drive below readable for as long as it is
     // open, whatever happens to it there, and refuses to remove or rename a

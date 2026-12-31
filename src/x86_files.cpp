@@ -409,6 +409,7 @@ unsigned Application::FileApi(ApiName name, const unsigned *a)
             last_error = e == 2 || e == 120 ? 3 : LookupNameError(input,e);
             return Files::Invalid;
         }
+        if ((e = files.store.Reach(id))) { last_error = e; return Files::Invalid; }
         // An existing drive/directory without a search pattern has no
         // matching entry, including a bare drive name such as "C:".
         if (!*pattern) { last_error=2; return Files::Invalid; }

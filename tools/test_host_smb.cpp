@@ -24,6 +24,7 @@ static std::string Names(Files::Store &store, const char *directory)
     U node = 0, cursor = 0, child = 0;
     std::string out;
     if (const U error = store.Lookup(directory, node)) return "error " + std::to_string(error);
+    if (const U error = store.Reach(node)) return "error " + std::to_string(error);
     while (!store.EnumerateNext(node, cursor, child)) out += std::string(out.empty() ? "" : "|") + store.Get(child)->name;
     return out;
 }
@@ -152,6 +153,19 @@ int main(int argc, char **argv)
     CHECK(!files.Read(h, &big[0], 4096, done) && done == 4096, "the file is read on over a new connection");
     files.Close(h);
     CHECK(!store.Remove("Y:\\big.bin", false), "removed");
+    // Nothing in a folder, and a folder nobody may look into, are not the same.
+    mkdir((folder + "/empty").c_str(), 0755); mkdir((folder + "/locked").c_str(), 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(2200));
+    CHECK(Names(store, "Y:\\empty").empty(), "an empty folder: '%s'", Names(store, "Y:\\empty").c_str());
+    const std::string locked = Names(store, "Y:\\locked"), there = Names(store, "Y:\\");
+    CHECK(locked == "error 5", "a locked folder: %s", locked.c_str());
+    printf("END THE SERVER\n"); fflush(stdout);
+    getchar();
+    std::this_thread::sleep_for(std::chrono::milliseconds(2200));
+    began = std::chrono::steady_clock::now();
+    const std::string gone = Names(store, "Y:\\");
+    CHECK(there.find("locked") != std::string::npos && (gone == "error 53" || gone == "error 64"), "the server is gone: %s, before %s", gone.c_str(), there.c_str());
+    CHECK(std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count() < 5, "said soon");
     printf("%s\n", failures ? "HOST SMB FAIL" : "HOST SMB PASS");
     return failures != 0;
 }
