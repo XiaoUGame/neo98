@@ -1652,7 +1652,7 @@ int main(int argc, char **argv)
                                (mods & KMOD_RCTRL ? 16 : 0) | (mods & KMOD_RSHIFT ? 32 : 0) |
                                (mods & KMOD_RALT ? 64 : 0) | (mods & KMOD_RGUI ? 128 : 0);
                 const unsigned language = HostKeymap::Language();
-                if (language != 0x409 && (mods & KMOD_RALT))
+                if ((mods & KMOD_RALT) && Win98KeyboardTranslate::HasAltGr(language))
                     usb |= 1;
                 if (!machine_paused) session.app->KeyboardModifiers(usb);
                 auto key = UsbKeys::Map(event.key.keysym.scancode, language, mods & KMOD_NUM);

@@ -7760,24 +7760,33 @@ void KeyboardModifiers(unsigned mask)
         if (input.Down(vk[i]) != bool(mask & (1u << i)))
             KeyboardRaw(vk[i], 0, mask & (1u << i), scans[i], i == 3 || i == 4 || i == 6 || i == 7);
 }
-// The language of the first layout KEYBOARD.DRV has loaded; the runtime
-// installs the same ones for all processes
-// (X86::Application::ConfigureKeyboardLayout). With several a thread can have
-// changed to another.
+// The first layout KEYBOARD.DRV has loaded, its handle or its language
+// alone; the runtime installs the same ones for all processes
+// (X86::Application::ConfigureKeyboardLayout, ShareKeyboardLayouts). With
+// several a thread can have changed to another.
 static unsigned keyboard_language = 0x0409;
+static bool keyboard_changed = false;
 static KeyboardLayouts keyboard_layouts = nullptr;
-void SetKeyboardLanguage(unsigned language) { keyboard_language = language & 65535; }
+void SetKeyboardLanguage(unsigned layout, bool changed)
+{
+    keyboard_language = layout;
+    keyboard_changed = keyboard_changed || changed;
+}
 void SetKeyboardLayouts(KeyboardLayouts provider) { keyboard_layouts = provider; }
 static unsigned AskKeyboard(unsigned thread, KeyboardQuestion question, unsigned language = 0)
 {
     return keyboard_layouts && thread ? keyboard_layouts(thread, question, language) : 0;
 }
-static unsigned ThreadLanguage(unsigned thread)
+static unsigned ThreadLayout(unsigned thread)
 {
     const unsigned layout = AskKeyboard(thread, KeyboardQuestion::Layout);
-    return layout ? layout & 65535 : keyboard_language;
+    return layout ? layout : keyboard_language;
 }
-unsigned KeyboardLanguage() { return ThreadLanguage(WindowThread(focus ? focus : foreground)); }
+unsigned KeyboardLanguage() { return ThreadLayout(WindowThread(focus ? focus : foreground)); }
+bool OwnKeyboardLayout()
+{
+    return keyboard_changed || AskKeyboard(WindowThread(focus ? focus : foreground), KeyboardQuestion::Layout);
+}
 // WM_INPUTLANGCHANGEREQUEST, 1 for a layout of the machine's own characters;
 // DefWindowProc activates it.
 static void ChangeLayout(unsigned layout)
@@ -7825,7 +7834,7 @@ static void LayoutKeys(const InputPacket &p)
 int TranslateKey(unsigned vk, unsigned lparam, unsigned char out[2], const unsigned char *state)
 {
     out[0] = out[1] = 0;
-    const auto *layout = Win98KeyboardTranslate::FindLayout(ThreadLanguage(active_thread));
+    const auto *layout = Win98KeyboardTranslate::FindLayout(ThreadLayout(active_thread));
     if (!layout) return 0;
     const unsigned scan = lparam >> 16;
     const unsigned flags = ((scan & 0x100) >> 7) | (PopupSession() ? 1u : 0u);
