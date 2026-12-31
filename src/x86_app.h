@@ -255,10 +255,16 @@ class Application final : private Pe32::AddressSpace
     {
         return api_calls;
     }
-    // Pictures the display driver put on the screen: flips, and blits into
-    // the primary surface (a game in a window). A frame counter for tests.
+    // Pictures the program put on the screen: flips, blits into the primary
+    // surface (a game in a window), and those of Glide and OpenGL.
     unsigned HalPresents() const { return hal_presents; }
-    void CountHalPresent() { ++hal_presents; }
+    void CountHalPresent()
+    {
+        ++hal_presents;
+        ++session_presents;
+    }
+    // The same of all programs of the machine, for the host's window.
+    static unsigned SessionPresents() { return session_presents; }
     // A host may present a synchronized flip immediately. The display's
     // retrace clock is shared by all programs, including shell children.
     static unsigned PacedFrameSerial() { return paced_frame_serial; }
@@ -1695,6 +1701,7 @@ private:
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
     static inline unsigned paced_frame_serial = 0;
+    static inline unsigned session_presents = 0;   // SessionPresents
     void PaceFrame(unsigned periods = 1);    // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);
