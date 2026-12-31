@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gdi.h"
 #include <new>
+#include <stddef.h>
 #include <stdlib.h>
 #if defined(__APPLE__) || defined(__linux__)
 #include <unistd.h>
@@ -57,6 +58,7 @@
 #include <stdio.h>
 #include <vector>
 #include <new>
+#include <stddef.h>
 // Needs calloc and free from <stdlib.h>.
 #include "win98_gdi_flood.h"
 
