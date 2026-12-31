@@ -15,6 +15,7 @@
 #include "crash_report_files.h"
 #include "guest_screen_scale.h"
 #include "host_audio.h"
+#include "host_fps_title.h"
 #include "host_text.h"
 #include "host_menu.h"
 #include "host_send_key.h"
@@ -3026,6 +3027,7 @@ int main(int real_argc, char **real_argv)
         return mouse_recentres();
     };
     bool title_stale = false;
+    HostFpsTitle fps_title;
     std::string shown_program_title;
     auto mouse_release = [&](const char *why) {
         if (mouse_hold.released || !mouse_held()) return false;
@@ -6514,6 +6516,7 @@ int main(int real_argc, char **real_argv)
         const unsigned stalled_ms = (unsigned)std::chrono::duration_cast<std::chrono::milliseconds>(
                                         now - waiting_since).count();
         // The title follows the program in a program mode.
+        if (fps_title.Update(now, X86::Application::SessionPresents(), stalled || machine_paused)) title_stale = true;
         {
             std::string wanted;
             if (seamless && !overlay_on) {
@@ -6544,6 +6547,8 @@ int main(int real_argc, char **real_argv)
                 snprintf(title, sizeof title, "%s [Pause]", name);
             else if (stalled)
                 snprintf(title, sizeof title, "%s [unresponsive for %u s]%s", name, stalled_ms / 1000, mouse);
+            else if (fps_title.Shown())
+                snprintf(title, sizeof title, "%s - %u FPS%s", name, fps_title.Shown(), mouse);
             else
                 snprintf(title, sizeof title, "%s%s", name, mouse);
             SDL_SetWindowTitle(window, title);

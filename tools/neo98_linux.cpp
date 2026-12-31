@@ -6,6 +6,7 @@
 #include "../src/render_profile.h"
 #include "../src/usb_keys.h"
 #include "host_audio.h"
+#include "host_fps_title.h"
 #include "host_clipboard_linux.h"
 #include "host_gpu.h"
 #include "host_input_linux.h"
@@ -1394,6 +1395,7 @@ int main(int argc, char **argv)
         if (changed) last_input_time = std::chrono::steady_clock::now();
     };
     bool was_waiting = false, hang_now = false;
+    HostFpsTitle fps_title;
     unsigned hang_seconds_shown = 0;
     const bool headless = SDL_GetCurrentVideoDriver() && !strcmp(SDL_GetCurrentVideoDriver(), "dummy");
     // The window has the canvas the machine starts with before the guest
@@ -2260,11 +2262,13 @@ int main(int argc, char **argv)
                 fflush(stderr);
             }
             // The window title says it, as on macOS.
-            if (LinuxGtk::shell && (stalled != hang_now || stalled_seconds != hang_seconds_shown))
+            const bool fps_changed = fps_title.Update(now, X86::Application::SessionPresents(), stalled || machine_paused);
+            if (LinuxGtk::shell && (stalled != hang_now || stalled_seconds != hang_seconds_shown || fps_changed))
             {
                 const std::string name = preferences.Game().empty() ? "Neo98" : preferences.GameName();
                 const std::string title =
-                    stalled ? name + " [unresponsive for " + std::to_string(stalled_seconds) + " s]" : name;
+                    stalled ? name + " [unresponsive for " + std::to_string(stalled_seconds) + " s]"
+                            : fps_title.Shown() ? name + " - " + std::to_string(fps_title.Shown()) + " FPS" : name;
                 gtk_window_set_title(GTK_WINDOW(LinuxGtk::shell), title.c_str());
             }
             hang_now = stalled;
