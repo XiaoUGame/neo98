@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "win98_draw_text_gdi.h"
 #include "user.h"
+#include "user_modal_paint.h"
 #include "win98_mouse_acceleration.h"
 #include <new>
 #include "gdi_truetype.h"
@@ -8114,6 +8115,9 @@ void AskEditColors(HWND h)
     w->edit_color_pending = false;
     if (changed) dirty = true;
 }
+ModalPaintScope::ModalPaintScope() : was_serving(serving_controls) { serving_controls = false; }
+ModalPaintScope::~ModalPaintScope() { serving_controls = was_serving; }
+
 unsigned ServeControlPaints()
 {
     if (serving_controls || rendering || !screen) return 0;

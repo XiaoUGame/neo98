@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../src/user.h"
+#include "../src/user_modal_paint.h"
+#ifdef NEO98_RUNTIME_CONTENT
+#include "runner_windows_fonts.h"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstring>
@@ -26,6 +30,23 @@ static void fill(User::HWND h,int width,int height,unsigned colour)
 static void draw(void*,unsigned,unsigned,Gdi::HDC dc,const Gdi::RECT&r,unsigned)
 {
     ++callbacks;
+    if (callbacks == 2)
+    {
+        // A modal dialog opened by an owner-draw callback must publish
+        // new frames until it closes, then restore the outer paint guard.
+        assert(!User::Render());
+        {
+            User::ModalPaintScope modal;
+            auto popup=User::CreateWindow("STATIC","",0x90000000,400,300,80,40,0,0,0);
+            assert(popup);User::CompleteCreation(popup);
+            assert(User::Render());
+            assert(User::MoveWindow(popup,500,300,80,40));
+            assert(User::Render());
+            assert(User::DestroyWindow(popup));
+        }
+        assert(!User::Render());
+        previous.assign(User::Pixels(),User::Pixels()+previous.size());
+    }
     // Callbacks run on the owning thread, outside composition. They must not
     // modify the published image midway through a composition pass.
     assert(!User::Rendering());
@@ -37,6 +58,9 @@ static void draw(void*,unsigned,unsigned,Gdi::HDC dc,const Gdi::RECT&r,unsigned)
 }
 int main()
 {
+#ifdef NEO98_RUNTIME_CONTENT
+    if (!RunnerWindowsData::LoadWithFonts()) return 1;
+#endif
     assert(User::Initialize());assert(User::Render());
     previous.assign(User::Pixels(),User::Pixels()+800*600*4);
     auto h=User::CreateWindow("BUTTON","",0x9000000b,20,20,100,40,0,0,0);
