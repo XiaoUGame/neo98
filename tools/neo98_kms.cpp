@@ -172,7 +172,7 @@ int main(int argc, char **argv)
         if (down && usage == 0x2a && (modifiers & 0x11) && (modifiers & 0x44)) { running = false; return; }
         const unsigned language = HostKeymap::Language();
         unsigned usb = modifiers;
-        if (language != 0x409 && (modifiers & 64)) usb |= 1;
+        if ((modifiers & 64) && Win98KeyboardTranslate::HasAltGr(language)) usb |= 1;
         session.app->KeyboardModifiers(usb);
         const auto key = UsbKeys::Map(usage, language, numlock);
         if (key.vk) session.app->RawKey(key.vk, 0, down, key.scan, key.extended);

@@ -192,9 +192,11 @@ static unsigned character_for(const SDL_Keysym &k, unsigned vk)
     if (c >= 'a' && c <= 'z') { if (shift != caps) c -= 32; return c; }
     if (shift) {
         // By the key: the layout of the host may be another one (NEO98_KEYMAP).
-        const auto &shifted = Win98KeyboardTranslate::FindLayout(HostKeymap::Language())->state[2];
-        const int at = Win98KeyboardTranslate::Find(shifted.keys, shifted.count, vk);
-        if (at >= 0) return shifted.chars[at];
+        using namespace Win98KeyboardTranslate;
+        const auto *layout = FindLayout(HostKeymap::Language());
+        const Shift *shifted = layout ? State(*layout, ModifierShift) : nullptr;
+        const int at = shifted ? Find(shifted->keys, shifted->count, vk) : -1;
+        if (at >= 0) return shifted->chars[at];
     }
     return c;
 }
@@ -3333,7 +3335,7 @@ int main(int real_argc, char **real_argv)
     // Windows key alone (the Start menu).
     bool command_chord = false;
     auto guest_modifiers = [&]() {
-        unsigned mask = modifier_mask(HostKeymap::Language() != 0x409);
+        unsigned mask = modifier_mask(Win98KeyboardTranslate::HasAltGr(HostKeymap::Language()));
         if (!(mask & (8u | 128u))) command_chord = false;
         if (command_chord) mask &= ~(8u | 128u);
         return mask;

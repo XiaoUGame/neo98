@@ -99,6 +99,8 @@ Setup asks for the same things as on the Mac: choose your CD image, type in your
 
 **Game machines.** When you open a game from Finder, Neo98 asks whether to run it normally or in a game machine. A game machine has its own window and keeps the game's files, settings and saves apart from your other programs. **Machine → Save state** (Shift-Command-S) freezes the game exactly where it is, and you can continue from there later.
 
+**Keyboard layout.** The keys type what they do on your own system. To add a language or choose another layout, open **Keyboard** in the Control Panel of Windows and use the **Language** page; left Alt and Shift then switch between them. If Windows was installed with Neo98 0.2.45 or older and your keyboard types the wrong characters, add its language there once. [docs/KEYBOARD-MAP.md](docs/KEYBOARD-MAP.md) has the details.
+
 **Keys your keyboard lacks.** **Machine → Send key** presses Ctrl+Break, Pause, Insert, Scroll Lock, F11 or F12 for you.
 
 **The mouse.** Some games capture the mouse pointer. Press Control-Option to get it back.
