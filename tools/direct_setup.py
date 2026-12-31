@@ -162,6 +162,15 @@ def install(iso, folder, work_root, key, record, percent=False):
         return carry_out(iso, folder, work_root, key, record, progress)
 
 
+def of_the_cd(iso, record):
+    """What the steps have to know about the CD. The record of a CD known by its checksum (tools/win98_isos.json) is
+    shorter than the one of a CD known by its files."""
+    import setup_win98
+    return {'NEO98_DIRECT_LOCALE': setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale'],   # L0409, L0407, L080A, L040C
+            'NEO98_DIRECT_PRODUCT': record.get('product_type') or win98_iso.product_type(iso),
+            'NEO98_DIRECT_PAGES': '%d %d' % setup_win98.code_pages(record)}
+
+
 def carry_out(iso, folder, work_root, key, record, progress):
     import setup_win98
     missing = [name for name in COMMANDS if not shutil.which(name)]
@@ -177,10 +186,7 @@ def carry_out(iso, folder, work_root, key, record, progress):
         progress.step(1, 2, 'unpacking the CD')
         unpack(iso, work / 'flat')
     os.environ.update(NEO98_DIRECT_WORK=str(work), NEO98_DIRECT_CLI=str(cli()), NEO98_DIRECT_ISO=str(iso),
-                      NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0')
-    os.environ['NEO98_DIRECT_LOCALE'] = setup_win98.LANGUAGES[setup_win98.iso_language(record)]['locale']   # L0409, L0407, L080A, L040C
-    os.environ['NEO98_DIRECT_PRODUCT'] = record['product_type']
-    os.environ['NEO98_DIRECT_PAGES'] = '%d %d' % setup_win98.code_pages(record)
+                      NEO98_DIRECT_TOOLS=str(TOOLS), NEO98_DIRECT_TARGET=str(folder), NEO98_LOG_TO_FILE='0', **of_the_cd(iso, record))
     os.environ.setdefault('NEO98_CLI_IDLE_SKIP_MS', '10')   # nobody watches these programs (tools/neo98_cli.cpp)
     for name in ('NEO98_WIN98_ROOT', 'NEO98_APP_MODE'): os.environ.pop(name, None)
 

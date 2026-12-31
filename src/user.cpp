@@ -2009,6 +2009,32 @@ bool AncestorPaintPending(HWND h)
     }
     return false;
 }
+// USER paints siblings front to back, and one without WS_CLIPSIBLINGS paints
+// over those in front of it. A STATIC in front that still owes its WM_PAINT
+// comes first, or its background ends up over this control: the page Settings
+// of the German DESK.CPL has a label of the height of the whole lower half in
+// front of its list of colours, its check box and its button.
+static bool LabelInFrontPending(HWND h)
+{
+    const auto *w = Find(h);
+    if (!w || !w->parent || (w->style & 0x04000000u)) return false;
+    const auto *container = Find(w->parent);
+    if (!container) return false;
+    const auto r = WindowScreenRect(*w);
+    unsigned guard = 0;
+    for (HWND s = container->first; s && s != h && guard < MaxWindows; ++guard)
+    {
+        const auto *o = Find(s);
+        if (!o) break;
+        if (o->label && o->update.count && o->redraw && Shows(*o) && o->thread == w->thread && o->process == w->process)
+        {
+            const auto q = WindowScreenRect(*o);
+            if (q.left < r.right && r.left < q.right && q.top < r.bottom && r.top < q.bottom) return true;
+        }
+        s = o->next;
+    }
+    return false;
+}
 // Draw USER-owned frames (caption, menu bar, scrollbars and edges), EDIT and
 // SCROLLBAR content within the visible screen region. Custom window clients
 // belong to WM_PAINT; controls with callbacks belong to their owning thread
@@ -8029,7 +8055,7 @@ bool PendingControlPaint()
         // Count a failed attempt as serviced so this surface cannot keep the
         // thread runnable indefinitely.
         if (w.painted_generation == dirty.generation) continue;
-        if (!IsVisible(Handle(i)) || AncestorPaintPending(Handle(i)) || Locked(Handle(i)) || !RedrawChain(Handle(i))) continue;
+        if (!IsVisible(Handle(i)) || AncestorPaintPending(Handle(i)) || LabelInFrontPending(Handle(i)) || Locked(Handle(i)) || !RedrawChain(Handle(i))) continue;
         return true;
     }
     return false;
@@ -8132,8 +8158,8 @@ unsigned ServeControlPaints()
         if (w->painted_generation == dirty.generation) continue;
         if (!IsVisible(h) || Locked(h) || !RedrawChain(h)) continue;
         // At a message wait a control waits for the paint of a parent that
-        // would erase over it (WM_PAINT order).
-        if (AncestorPaintPending(h)) continue;
+        // would erase over it, or of a label in front (WM_PAINT order).
+        if (AncestorPaintPending(h) || LabelInFrontPending(h)) continue;
         PaintControlSurface(h);
         ++painted;
     }
