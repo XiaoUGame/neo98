@@ -10,6 +10,10 @@
 #include <vector>
 static std::vector<unsigned char> previous;
 static unsigned callbacks;
+static bool frameUnchanged()
+{
+    return !memcmp(previous.data(),User::Pixels(),previous.size());
+}
 static unsigned pixel(int x,int y)
 {
     const auto *p=User::Pixels()+(y*800+x)*4;
@@ -50,11 +54,11 @@ static void draw(void*,unsigned,unsigned,Gdi::HDC dc,const Gdi::RECT&r,unsigned)
     // Callbacks run on the owning thread, outside composition. They must not
     // modify the published image midway through a composition pass.
     assert(!User::Rendering());
-    assert(!memcmp(previous.data(),User::Pixels(),previous.size()));
+    assert(frameUnchanged());
     auto brush=Gdi::CreateSolidBrush(Gdi::RGB(255,0,0));
     assert(Gdi::FillRect(dc,&r,brush));Gdi::DeleteObject(brush);
     User::DrawingChanged(dc);
-    assert(!memcmp(previous.data(),User::Pixels(),previous.size()));
+    assert(frameUnchanged());
 }
 int main()
 {
@@ -72,14 +76,12 @@ int main()
     // publishes it.
     assert(User::ServeControlPaints()==1);assert(callbacks==1);
     assert(User::Render());
-    assert(memcmp(previous.data(),User::Pixels(),previous.size()));
-    previous.assign(User::Pixels(),User::Pixels()+previous.size());
+    assert(!frameUnchanged());
     // Moving a window preserves its content.
     User::MoveWindow(h,30,30,100,40);
     assert(!User::PendingControlPaint());
     assert(User::Render());
     assert(!User::PendingControlPaint());
-    previous.assign(User::Pixels(),User::Pixels()+previous.size());
     // Invalidation requests a paint serviced only by the owning thread.
     User::InvalidateRect(h,nullptr,true);
     assert(User::PendingControlPaint());
