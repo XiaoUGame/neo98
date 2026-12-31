@@ -12,6 +12,7 @@
   },
   "macos-x64": {
     "known_failures": {
+      "test_host_menu_guest.py": "needs Windows, as on macos-arm64: HOST MENU FAIL: 35 of 36 checks; see \u2026/host.log",
       "test_media_change_guest.py": "needs Windows, as on macos-arm64: MEDIA CHANGE FAIL: 12 of 14 checks; see \u2026/media-change",
       "test_screen_dc_focus_host.py": "needs Windows, as on macos-arm64: AssertionError: ('unicorn', 11, '')"
     }

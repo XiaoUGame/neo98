@@ -1007,8 +1007,10 @@ static bool StartVideo()
     // momentum of the trackpad (AppleMomentumScrollSupported = NO) unless
     // this hint says otherwise; then the Mac sends nothing after the fingers
     // left, neither to the SDL window nor to the windows of the seamless
-    // view, and a swipe stops dead.
+    // view, and a swipe stops dead. SDL 2 itself (the Intel package) says no
+    // and has no hint: HostSeamless::KeepMomentum.
     SDL_SetHint("SDL_MAC_SCROLL_MOMENTUM", "1");
+    HostSeamless::KeepMomentum();
     started = SDL_Init(SDL_INIT_VIDEO) == 0;
     return started;
 }
