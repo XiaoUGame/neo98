@@ -5,7 +5,7 @@ repository. It fetches the dependencies, builds the app and runs it.
 
 ## macOS
 
-You need a Mac with Apple Silicon, the Xcode Command Line Tools
+You need a Mac, the Xcode Command Line Tools
 (`xcode-select --install`) and a few packages from [Homebrew](https://brew.sh):
 
 ```sh
@@ -18,6 +18,13 @@ Then, from the repository folder:
 python3 neo98.py app    # build/Neo98.app
 python3 neo98.py dmg    # build/Neo98.dmg, the disk image for the releases
 ```
+
+On an Intel Mac the disk image is `build/Neo98-Intel.dmg`. There all x86 code
+runs on Unicorn, because FEX makes ARM64 code only, and ARM64 programs and the
+saved states of Windows programs are left out. If Homebrew has no `llvm` for
+your Mac, `NEO98_LLVM_BIN` names the `bin` folder of another LLVM (18 or
+newer, with `ld.lld`), and `python3 tools/build_sdl2.py` builds SDL into
+`build/toolchain/usr`, whose `bin` then goes first in `PATH`.
 
 The first build downloads FEX, Unicorn, DOSBox Pure and a few smaller
 libraries at pinned versions, checks their hashes and compiles them. That
@@ -244,10 +251,12 @@ into an empty folder and refuses to finish if it finds private paths,
 product keys or files that don't belong in the repository.
 
 `python3 tools/make_release_assets.py` builds everything that goes on a
-GitHub release: `Neo98.dmg`, the Neo98 source archive, the source archives
+GitHub release: `Neo98.dmg` (on an Intel Mac `Neo98-Intel.dmg`), the source archives
 of the GPL components in the app (Unicorn, DOSBox Pure and the FreeDOS boot
 sector) and `SHA256SUMS`. The GitHub workflow in `.github/workflows` does
-the same when a `v*` tag is pushed.
+the same for Apple silicon, Intel Macs and Linux when a `v*` tag is pushed.
+The Intel package is built on GitHub's Intel Mac, which has a compiler of
+its own; the libraries of QEMU and Tesseract come from MacPorts there.
 
 The Mac app names the oldest macOS it starts on by its own files
 (`tools/mac_app.py`, `app_minimum`): the libraries of Homebrew are made for
