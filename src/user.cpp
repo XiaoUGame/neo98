@@ -48,8 +48,6 @@
 
 namespace User {
 bool PopupRouteInput(const InputPacket&);void PaintPopupMenus();void ResetPopupMenus();void PopupWindowDestroyed(HWND);
-unsigned ServeControlPaints();
-unsigned ServeDragIcons();
 bool PendingPopupPaint();unsigned ServePopupPaints();
 void FreeWindowHotKeys(HWND);void ResetHotKeys();
 namespace {
@@ -8061,12 +8059,6 @@ bool PendingControlPaint()
     }
     return false;
 }
-// A paint that is still open does not stop this. Win98 keeps the update
-// region per window and hands out QS_PAINT for every window of a thread that
-// waits for messages; a program may run a modal loop inside WM_PAINT, and
-// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
-// The port counted open paints for the whole system here, so no control of
-// any thread was painted until that paint ended.
 // USER (ECGetBrush). A read-only or disabled EDIT of a 4.0 program
 // asks with WM_CTLCOLORSTATIC, any other with WM_CTLCOLOREDIT; DefWindowProc
 // answers COLOR_3DFACE and COLOR_WINDOW. A disabled one then writes in
@@ -8118,6 +8110,12 @@ void AskEditColors(HWND h)
 ModalPaintScope::ModalPaintScope() : was_serving(serving_controls) { serving_controls = false; }
 ModalPaintScope::~ModalPaintScope() { serving_controls = was_serving; }
 
+// A paint that is still open does not stop this. Win98 keeps the update
+// region per window and hands out QS_PAINT for every window of a thread that
+// waits for messages; a program may run a modal loop inside WM_PAINT, and
+// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
+// The port counted open paints for the whole system here, so no control of
+// any thread was painted until that paint ended.
 unsigned ServeControlPaints()
 {
     if (serving_controls || rendering || !screen) return 0;
