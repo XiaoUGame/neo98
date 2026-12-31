@@ -385,12 +385,14 @@ inline NSDictionary<NSString *, NSString *> *SpanishTexts()
             @"Instalar Windows 98",
         @"Import Windows 98" :
             @"Importar Windows 98",
-        @"Install from a full-version Windows 98 SE ISO, ZIP or 7z in English, German, Spanish or French. For an old PC, choose the copy of its drive C: with “Use existing installation…”." :
-            @"Usa un ISO, ZIP o 7z de Windows 98 SE completo en español, inglés, alemán o francés. Si es de un PC antiguo, elige la copia de su unidad C: en «Usar instalación existente…».",
+        @"Install from a full Windows 98 SE ISO, ZIP or 7z in English, German, Spanish, French or Russian. For an old PC, choose the copy of its drive C: with “Use existing installation…”." :
+            @"Windows 98 SE completo (ISO, ZIP o 7z) en español, inglés, alemán, francés o ruso. De un PC antiguo, elige la copia de su unidad C: en «Usar instalación existente…».",
         @"Neo98 copies the installation. The original stays as it is." :
             @"Neo98 copia la instalación. El original no cambia.",
         @"This usually takes 2 to 4 minutes." :
             @"Suele tardar de 2 a 4 minutos.",
+        @"On an Intel Mac this can take 15 minutes." :
+            @"En un Mac con Intel puede tardar 15 minutos.",
         @"Windows Setup will restart several times." :
             @"El instalador de Windows se reiniciará varias veces.",
         @"Windows 98 SE image, choose a file or drop it here:" :
@@ -912,12 +914,14 @@ inline NSDictionary<NSString *, NSString *> *FrenchTexts()
             @"Installer Windows 98",
         @"Import Windows 98" :
             @"Importer Windows 98",
-        @"Install from a full-version Windows 98 SE ISO, ZIP or 7z in English, German, Spanish or French. For an old PC, choose the copy of its drive C: with “Use existing installation…”." :
-            @"ISO, ZIP ou 7z de Windows 98 SE complet en français, anglais, allemand ou espagnol. Pour un ancien PC, choisissez la copie de son lecteur C: avec « Installation existante… ».",
+        @"Install from a full Windows 98 SE ISO, ZIP or 7z in English, German, Spanish, French or Russian. For an old PC, choose the copy of its drive C: with “Use existing installation…”." :
+            @"ISO, ZIP ou 7z de Windows 98 SE complet en français, anglais, allemand, espagnol ou russe. Pour un ancien PC, la copie de son lecteur C: avec « Installation existante… ».",
         @"Neo98 copies the installation. The original stays as it is." :
             @"Neo98 copie l’installation. L’original ne change pas.",
         @"This usually takes 2 to 4 minutes." :
             @"Cela prend en général 2 à 4 minutes.",
+        @"On an Intel Mac this can take 15 minutes." :
+            @"Sur un Mac Intel, cela peut prendre 15 minutes.",
         @"Windows Setup will restart several times." :
             @"Le programme d’installation de Windows redémarrera plusieurs fois.",
         @"Windows 98 SE image, choose a file or drop it here:" :

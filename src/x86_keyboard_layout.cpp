@@ -1,25 +1,67 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "x86_app.h"
+#include "keyboard_files.h"
 #include "win98_keyboard_layout.h"
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 namespace X86 {
+namespace {
+// One layout as the host names it: two letters for the seven of the runtime
+// itself, the eight digits Windows has in HKCU\Keyboard Layout\Preload, or
+// those and, behind "=", the ones of the layout that stands in for it
+// (HKCU\Keyboard Layout\Substitutes). 0 for anything else and for a layout
+// without its file.
+unsigned NamedLayout(const char *name,unsigned length)
+{
+    static const struct {const char *map;unsigned language;} known[]={
+        {"DE",0x407},{"US",0x409},{"ES",0x40a},{"LA",0x80a},{"NO",0x414},{"FR",0x40c},{"RU",0x419}};
+    if(length==2){
+        for(const auto &one:known)if(!strncmp(name,one.map,2))return one.language|one.language<<16;
+        return 0;
+    }
+    if(length!=8&&(length!=17||name[8]!='='))return 0;
+    unsigned numbers[2]={};
+    for(unsigned i=0;i<length;++i){
+        if(i==8)continue;
+        const char c=name[i];
+        const int digit=c>='0'&&c<='9'?c-'0':c>='a'&&c<='f'?c-'a'+10:c>='A'&&c<='F'?c-'A'+10:-1;
+        if(digit<0)return 0;
+        numbers[i/9]=numbers[i/9]<<4|unsigned(digit);
+    }
+    const unsigned number=length==8?numbers[0]:numbers[1];
+    return numbers[0]&&KeyboardFiles::Find(number)?KeyboardFiles::Handle(numbers[0],number):0;
+}
+Win98KeyboardLayout::Entry LayoutEntry(unsigned hkl)
+{
+    const auto script=KeyboardFiles::ScriptOf(hkl);
+    return {hkl,script.signature,script.charset};
+}
+} // namespace
 bool Application::ConfigureKeyboardLayout(const char *map)
 {
     // One layout or several ("RU,US"), the one a program starts with first.
-    static const struct {const char *map;unsigned language,signature,charset;} known[]={
-        {"DE",0x407,1,0},{"US",0x409,1,0},{"ES",0x40a,1,0},{"LA",0x80a,1,0},{"NO",0x414,1,0},{"FR",0x40c,1,0},{"RU",0x419,4,204}};
     if(cpu || !map)return false;
+    KeyboardFiles::Install();
     Win98KeyboardLayout::State state;state.enabled=1;
-    for(const char *name=map;;name+=3){
-        const auto *found=known;
-        while(found!=known+sizeof known/sizeof *known&&(strncmp(name,found->map,2)||(name[2]&&name[2]!=',')))++found;
-        if(found==known+sizeof known/sizeof *known||state.count==16)return false;
-        state.entries[state.count++]={found->language|(found->language<<16),found->signature,found->charset};
-        if(!name[2])break;
+    for(const char *name=map;;){
+        const unsigned length=unsigned(strcspn(name,","));
+        const unsigned hkl=NamedLayout(name,length);
+        if(!hkl||state.count==16)return false;
+        state.entries[state.count++]=LayoutEntry(hkl);
+        if(!name[length])break;
+        name+=length+1;
     }
     keyboard_layout_state=state;
     return true;
+}
+// KEYBOARD.DRV has one table of layouts for the whole system: what one
+// program loads or unloads, every process has.
+void Application::ShareKeyboardLayouts()
+{
+    for(Application *process:session_processes)
+        if(process&&process!=this)process->keyboard_layout_state=keyboard_layout_state;
+    User::SetKeyboardLanguage(keyboard_layout_state.entries[0].layout,true);
 }
 // USER asks for the layouts of any thread of the session (src/user.cpp).
 unsigned Application::KeyboardAnswer(unsigned thread,User::KeyboardQuestion question,unsigned language)
@@ -48,6 +90,7 @@ struct Application::KeyboardLayoutEnvironment {
     Application &app;
     unsigned temporary_name=0,snapshot_count=0,snapshot[User::WindowCapacity]{};
     bool metadata_open=false,valid=true;
+    unsigned number=0; // of the layout LoadKeyboardLayout opened
     explicit KeyboardLayoutEnvironment(Application&a):app(a){}
     ~KeyboardLayoutEnvironment(){if(temporary_name)app.Free(temporary_name);}
     unsigned CurrentTask(){return app.ThreadId();}
@@ -76,14 +119,13 @@ struct Application::KeyboardLayoutEnvironment {
     void ShellNotify(unsigned window,unsigned hkl){app.ShellHook(8,window,hkl);}
     bool Installed(unsigned hkl){return Win98KeyboardLayout::Find(app.keyboard_layout_state,hkl)!=~0u;}
     void DriverActivate(unsigned hkl){
-        // The input provider has the maps of its configured layouts; another
-        // one cannot enter the native installed-layout table.
+        // Only a layout with its tables enters the installed-layout table.
         if(!Installed(hkl))app.Fail("Keyboard driver layout is unavailable");
     }
     void LanguageMessage(unsigned h,unsigned charset,unsigned hkl){app.Send(h,0x51,charset,hkl);}
     void HexName(unsigned p,unsigned value){char name[9];for(unsigned i=0;i<8;++i)name[i]="0123456789abcdef"[(value>>(28-i*4))&15];name[8]=0;app.Store(p,name,sizeof name);}
     unsigned Read8(unsigned p){unsigned char c=0;if(!app.Read(p,&c,1))valid=false;return c;}
-    bool LoaderAvailable(){return true;} // The configured native USB-map provider is installed.
+    bool LoaderAvailable(){return true;}
     unsigned ParseName(unsigned p){return Win98KeyboardLayout::HexValue(*this,p);}
     unsigned NameLength(unsigned p){return strlen(app.ReadString(p));}
     unsigned SubstituteName(unsigned p){
@@ -97,27 +139,26 @@ struct Application::KeyboardLayoutEnvironment {
         }
         app.registry.Close(key);return p;
     }
+    // The key of the layout in the registry and its file. The Keyboard applet
+    // has just copied the file when it loads a layout it added.
     bool OpenLayoutMetadata(unsigned p){
-        const char *name=app.ReadString(p);
-        for(unsigned entry=0;entry<app.keyboard_layout_state.count&&!metadata_open;++entry){
-            char expected[9];const unsigned language=app.keyboard_layout_state.entries[entry].layout>>16;
-            for(unsigned i=0;i<8;++i)expected[i]="0123456789abcdef"[(language>>(28-i*4))&15];expected[8]=0;
-            metadata_open=valid&&!strcasecmp(name,expected);
-        }
+        KeyboardFiles::Refresh();
+        number=valid?Win98KeyboardLayout::HexValue(*this,p):0;
+        metadata_open=valid&&number!=~0u&&KeyboardFiles::Find(number);
         if(!metadata_open)app.last_error=50;
         return metadata_open;
     }
-    bool LayoutVariant(unsigned&){return false;} // No variant layout metadata is installed.
-    unsigned LayoutFile(){return metadata_open?1:0;} // Token for the compiled USB-map backend, not a guest DLL handle.
+    bool LayoutVariant(unsigned&variant){variant=KeyboardFiles::Variant(number);return variant!=0;}
+    unsigned LayoutFile(){return metadata_open?1:0;} // Token for the tables, not a guest DLL handle.
     void CloseLayoutMetadata(){metadata_open=false;}
-    bool LoadDriver(unsigned file,unsigned hkl){const bool ok=file==1&&Installed(hkl);if(!ok)app.last_error=50;return ok;}
-    bool UnloadDriver(unsigned){app.last_error=50;return false;} // The configured layouts cannot be removed.
+    bool LoadDriver(unsigned file,unsigned hkl){const bool ok=file==1&&Win98KeyboardTranslate::FindLayout(hkl);if(!ok)app.last_error=50;return ok;}
+    bool UnloadDriver(unsigned){return true;}
     bool ResizeLayoutTable(unsigned n){if(n<=16)return true;app.last_error=8;return false;}
     bool LocaleMetadata(unsigned language,unsigned&signature,unsigned&charset){
-        if(language!=0x419)return false;
-        signature=4;charset=204;return true; // FS_CYRILLIC, RUSSIAN_CHARSET
+        const auto script=KeyboardFiles::ScriptOf(language);
+        signature=script.signature;charset=script.charset;return true;
     }
-    void DefaultMetadata(unsigned&signature,unsigned&charset){signature=1;charset=0;} // The native provider uses the ANSI character set.
+    void DefaultMetadata(unsigned&signature,unsigned&charset){signature=1;charset=0;}
     bool SuppressShell(){return false;}
     bool HasWindows(){return User::GetTopWindow(0)!=0;}
     unsigned Snapshot(){return User::WindowSnapshot(0,snapshot,User::WindowCapacity,snapshot_count)?1:0;}
@@ -126,7 +167,11 @@ struct Application::KeyboardLayoutEnvironment {
     void ConsumeSnapshot(unsigned,unsigned i){if(i<snapshot_count)snapshot[i]=0;}
     void FreeSnapshot(unsigned){snapshot_count=0;}
     void DriverSelect(unsigned hkl){DriverActivate(hkl);}
-    unsigned VariantName(unsigned,unsigned){app.last_error=50;return 0;} // No variant keyboard driver is installed.
+    unsigned VariantName(unsigned variant,unsigned output){
+        const unsigned found=KeyboardFiles::NumberOfVariant(variant,ThreadLayout(CurrentTask())&65535);
+        if(!found){app.last_error=50;return 0;}
+        HexName(output,found);return 1;
+    }
 };
 unsigned Application::KeyboardLayoutApi(ApiName name,const unsigned *a)
 {
@@ -136,14 +181,25 @@ unsigned Application::KeyboardLayoutApi(ApiName name,const unsigned *a)
     API_CASE("GetKeyboardLayout")return Win98KeyboardLayout::Get(e,keyboard_layout_state,a[0]);
     API_CASE("GetKeyboardLayoutList")return Win98KeyboardLayout::List(e,keyboard_layout_state,a[0],a[1]);
     API_CASE("GetKeyboardLayoutNameA")return Win98KeyboardLayout::Name(e,keyboard_layout_state,a[0]);
-    API_CASE("ActivateKeyboardLayout")return Win98KeyboardLayout::Activate(e,keyboard_layout_state,a[0],a[1]);
+    API_CASE("ActivateKeyboardLayout"){
+        const unsigned first=keyboard_layout_state.entries[0].layout;
+        const unsigned previous=Win98KeyboardLayout::Activate(e,keyboard_layout_state,a[0],a[1]);
+        if(keyboard_layout_state.entries[0].layout!=first)ShareKeyboardLayouts(); // KLF_REORDER
+        return previous;
+    }
     API_CASE("LoadKeyboardLayoutA"){
         // The original public USER entry validates the input string before
         // entering the keyboard-driver bookkeeping body.
         ReadString(a[0]);if(state==Failed)return 0;
-        return Win98KeyboardLayout::Load(e,keyboard_layout_state,a[0],a[1]);
+        const unsigned hkl=Win98KeyboardLayout::Load(e,keyboard_layout_state,a[0],a[1]);
+        if(hkl)ShareKeyboardLayouts();
+        return hkl;
     }
-    API_CASE("UnloadKeyboardLayout")return Win98KeyboardLayout::Unload(e,keyboard_layout_state,a[0]);
+    API_CASE("UnloadKeyboardLayout"){
+        const unsigned gone=Win98KeyboardLayout::Unload(e,keyboard_layout_state,a[0]);
+        if(gone)ShareKeyboardLayouts();
+        return gone;
+    }
     default:
         break;
     }
@@ -156,8 +212,14 @@ unsigned Application::KeyboardLayoutApi(ApiName name,const unsigned *a)
 #include <stdio.h>
 namespace X86 {
 unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
-    unsigned language=threads[current_thread].keyboard_layout&65535;
-    if(!Win98KeyboardTranslate::FindLayout(language))language=0x409;
+    unsigned handle=threads[current_thread].keyboard_layout;
+    // The layout the caller names, which is loaded.
+    if(API_IS(name,"MapVirtualKeyExA")&&a[2])
+        for(unsigned i=0;i<keyboard_layout_state.count;++i)
+            if((keyboard_layout_state.entries[i].layout&65535)==(a[2]&65535))handle=keyboard_layout_state.entries[i].layout;
+    if(!Win98KeyboardTranslate::FindLayout(handle))handle=0x409;
+    const auto &tables=*Win98KeyboardTranslate::FindLayout(handle);
+    const unsigned language=handle&65535;
     const bool german=language==0x407,spanish=language==0x40a||language==0x80a,french=language==0x40c,
         russian=Win98CodePages::session.ansi->number==1251;
     // The names are those of the KEYBOARD.DRV of each Windows; the Russian one
@@ -167,7 +229,7 @@ unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
         UsbKeys::Key found{};
         static const UsbKeys::Key modifiers[]={{0xa0,0x2a,false},{0xa1,0x36,false},{0xa2,0x1d,false},{0xa3,0x1d,true},{0xa4,0x38,false},{0xa5,0x38,true}};
         for(auto k:modifiers)if(scan?k.scan==code&&k.extended==extended:k.vk==code)return k;
-        for(unsigned usage=4;usage<256;++usage){auto k=UsbKeys::Map(usage,language,true);
+        for(unsigned usage=4;usage<256;++usage){auto k=UsbKeys::Map(usage,handle,true);
             if(k.vk&&(scan?k.scan==code&&k.extended==extended:k.vk==code)){found=k;break;}}
         return found;
     };
@@ -226,7 +288,7 @@ unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
         if((fields&0x400000)&&Read32(a[0]+120)>1&&Read32(a[0]+120)!=UsualRefresh&&Read32(a[0]+120)!=RefreshHertz())return ~1u;
         return ChangeDisplaySettings(a[0],a[1]);
     }
-    API_CASE("MapVirtualKeyA"){
+    API_CASE("MapVirtualKeyA") API_CASE("MapVirtualKeyExA"){
         unsigned code=a[0];
         if(a[1]==0){if(code==0x10)code=0xa0;if(code==0x11)code=0xa2;if(code==0x12)code=0xa4;return key(code,false,false).scan;}
         if(a[1]==1||a[1]==3){unsigned vk=key(code&255,true,false).vk;
@@ -236,15 +298,18 @@ unsigned Application::KeyboardGameApi(ApiName name,const unsigned *a){
             if(a[1]==1){if(vk==0xa0||vk==0xa1)vk=0x10;if(vk==0xa2||vk==0xa3)vk=0x11;if(vk==0xa4||vk==0xa5)vk=0x12;}return vk;}
         if(a[1]==2){if((code>='A'&&code<='Z')||(code>='0'&&code<='9')||code==32)return code;
             if(code>=0x60&&code<=0x69)return '0'+code-0x60;
-            switch(code){case 0x6a:return '*';case 0x6b:return '+';case 0x6d:return '-';case 0x6e:return (german||language==0x414||language==0x419)?',':'.';case 0x6f:return '/';}
+            switch(code){case 0x6a:return '*';case 0x6b:return '+';case 0x6d:return '-';case 0x6e:{
+                // A layout has the decimal comma of its country itself.
+                const int at=Win98KeyboardTranslate::Find(tables.state[0].keys,tables.state[0].count,code);
+                return at<0?'.':tables.state[0].chars[at];}
+                case 0x6f:return '/';}
             static const unsigned vk[]={0xba,0xbb,0xbc,0xbd,0xbe,0xbf,0xc0,0xdb,0xdc,0xdd,0xde,0xdf};
-            const auto *layout=Win98KeyboardTranslate::FindLayout(language);
             for(unsigned known:vk)if(code==known){
-                const auto &plain=layout->state[0];
+                const auto &plain=tables.state[0];
                 const int at=Win98KeyboardTranslate::Find(plain.keys,plain.count,code);
                 if(at<0)return 0;
                 const unsigned character=plain.chars[at];
-                return Win98KeyboardTranslate::IsDeadKey(*layout,0,character)?0x80000000u|character:character;
+                return Win98KeyboardTranslate::IsDeadKey(tables,0,character)?0x80000000u|character:character;
             }
         }return 0;
     }

@@ -67,7 +67,7 @@ int main(int argc, char **argv)
     Check(Is(FromXkb("es", "dvorak"), nullptr) && Is(FromConsole("es"), "ES") && Is(FromConsole("la-latin1"), "LA"),
           "Spanish and Latin American console keymaps");
     Check(Is(FromWindows("0000040A"), "ES") && Is(FromWindows("0000080a"), "LA") &&
-          !strcmp(WindowsId("ES"), "0000040A") && !strcmp(WindowsId("LA"), "0000080A"), "Spanish Windows names");
+          WindowsId("ES") == "0000040A" && WindowsId("LA") == "0000080A", "Spanish Windows names");
     Check(Is(FromKeys('y', '\'', 0xf1, 0xbf, 0), "LA") && Is(FromKeys('y', '\'', 0xf1, 0xa1, 0), "ES") &&
           Is(FromKeys('y', '\'', 0xf1, '=', 0), nullptr), "the keys of a Spanish session");
     {
@@ -88,7 +88,7 @@ int main(int argc, char **argv)
     }
     Check(Is(Named(" no "), "NO") && Is(FromXkb("no,us", "nodeadkeys,"), "NO") &&
           !FromXkb("no", "dvorak") && Is(FromConsole("no-latin1"), "NO"), "Norwegian host names");
-    Check(Is(FromWindows("00000414"), "NO") && !strcmp(WindowsId("NO"), "00000414") &&
+    Check(Is(FromWindows("00000414"), "NO") && WindowsId("NO") == "00000414" &&
           Decide(nullptr, nullptr, "", nullptr, "", FromWindows("00000414"), "").Language() == 0x414,
           "Norwegian Preload and session language");
     Check(Is(FromKeys('y', '+', 0xf8, '\\', 0), "NO") && !FromKeys('y', '+', 0xe6, 0xb4, 0) &&
@@ -118,7 +118,7 @@ int main(int argc, char **argv)
     Check(Is(Named("fr"), "FR") && Is(FromXkb("fr"), "FR") && Is(FromXkb("fr,us", "oss_latin9,"), "FR") &&
           Is(FromXkb("fr", "mac"), "FR") && !FromXkb("fr", "bepo") && !FromXkb("fr", "afnor") && !FromXkb("de", "oss") &&
           Is(FromConsole("fr-latin9"), "FR") && !FromConsole("fr-bepo-latin9"), "French host names");
-    Check(Is(FromWindows("0000040C"), "FR") && !strcmp(WindowsId("FR"), "0000040C") &&
+    Check(Is(FromWindows("0000040C"), "FR") && WindowsId("FR") == "0000040C" &&
           Decide(nullptr, "FR", "", nullptr, "", nullptr, "").Language() == 0x40c, "French Preload and session language");
     Check(Is(FromKeys('y', ')', 'm', '=', '*'), "FR") && Is(FromKeys('y', ')', 'm', '-', '`'), "FR"),
           "the keys of a French session on a PC and on a Mac");
@@ -152,7 +152,7 @@ int main(int argc, char **argv)
     }
     Check(Is(Named("ru"), "RU") && Is(FromXkb("ru"), "RU") && Is(FromXkb("ru,us", ","), "RU") && Is(FromXkb("us,ru"), "US") &&
           !FromXkb("ru", "phonetic") && Is(FromConsole("ru"), "RU"), "Russian host names");
-    Check(Is(FromWindows("00000419"), "RU") && !strcmp(WindowsId("RU"), "00000419") &&
+    Check(Is(FromWindows("00000419"), "RU") && WindowsId("RU") == "00000419" &&
           Decide(nullptr, "RU", "", nullptr, "", nullptr, "").Language() == 0x419, "Russian Preload and session language");
     {
         using namespace Win98KeyboardTranslate;
@@ -174,10 +174,13 @@ int main(int argc, char **argv)
         }
     }
     {
-        // Only a machine with a Russian layout has several.
+        // A machine with a Russian layout has several, and one a person has
+        // added others to.
         const auto are = [](const std::vector<const char *> &got, const char *wanted) { return Joined(got, got[0]) == wanted; };
-        Check(are(Layouts("DE", {"00000407"}), "DE") && are(Layouts("US", {"00000407", "00000409"}), "US") &&
+        Check(are(Layouts("DE", {"00000407"}), "DE") && are(Layouts("US", {"00000407"}), "US") &&
               are(Layouts("FR", {}), "FR"), "one layout for a Western machine");
+        Check(are(Layouts("US", {"00000407", "00000409"}), "DE,US") && are(Layouts("FR", {"00000409", "00000407"}), "FR,DE") &&
+              are(Layouts("DE", {"00000409", "00000407", "00000407"}), "US,DE"), "the layouts a person added stay");
         Check(are(Layouts("US", {"00000419", "00000409"}), "RU,US") && are(Layouts("RU", {"00000419", "00000409"}), "RU,US"),
               "the two layouts of a Russian installation");
         Check(are(Layouts("DE", {"00000419", "00000409"}), "RU,DE") && are(Layouts("RU", {"00000407"}), "RU,DE") &&
@@ -195,7 +198,7 @@ int main(int argc, char **argv)
 
     Check(Is(FromWindows("00000407"), "DE") && Is(FromWindows("00000409"), "US"), "Windows layout names");
     Check(Is(FromWindows("00010407"), nullptr) && Is(FromWindows("0000080C"), nullptr), "other Windows layouts");
-    Check(!strcmp(WindowsId("DE"), "00000407") && !strcmp(WindowsId("US"), "00000409"), "Windows names of the maps");
+    Check(WindowsId("DE") == "00000407" && WindowsId("US") == "00000409", "Windows names of the maps");
 
     Check(Is(FromKeys('z', 0xdf, 0xf6, 0xb4, '#'), "DE") && Is(FromKeys('y', '-', ';', '=', '\\'), "US"), "the keys of a session");
     Check(Is(FromKeys('z', '\'', 0xf6, '^', '$'), nullptr) && Is(FromKeys('y', ')', 'm', '-', 0xb5), nullptr), "Swiss and Belgian keys");
