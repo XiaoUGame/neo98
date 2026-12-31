@@ -4807,10 +4807,10 @@ int main(int real_argc, char **real_argv)
                 remember();
                 break;
             case HostMenu::Action::InsertCdrom: {
-                // A folder, NRG or CUE sheet goes to the drive as it is; any other
-                // file is a disk image for hdiutil, and its mount point becomes
-                // the drive. An ISO file macOS does not mount goes to the drive as
-                // it is too, as at a start with that disc (issue #146).
+                // A folder and a disc image Neo98 can read go to the drive as they
+                // are. Any other file is a disk image for hdiutil, and its mount
+                // point becomes the drive. An ISO file is not left to macOS: what
+                // it mounts differs from version to version (issue #146).
                 struct stat info = {};
                 if (stat(request.path.c_str(), &info) != 0) {
                     printf("NEO98 HOST cdrom %s: not found\n", request.path.c_str());
@@ -4818,26 +4818,24 @@ int main(int real_argc, char **real_argv)
                     HostMenu::Notice("Could not mount CD-ROM", "The selected file or folder is inaccessible. The CD was not changed.");
                     break;
                 }
-                std::string drive = request.path;
-                const bool native = HostCdImage::IsImage(drive, false);
-                std::string mounted;
+                std::string drive = request.path, mounted, unread;
                 bool owned_mount = false;
-                if (!S_ISDIR(info.st_mode) && !native) {
+                const auto readable = [&] {
+                    HostCdImage::Image probe;
+                    return HostCdImage::IsImage(drive, false) || (HostCdImage::IsImage(drive) && probe.Open(drive.c_str(), unread));
+                };
+                if (!S_ISDIR(info.st_mode) && !readable()) {
+                    if (!unread.empty()) printf("NEO98 HOST cdrom %s: %s\n", drive.c_str(), unread.c_str());
                     std::string error;
                     if (HostMenu::Attach(request.path.c_str(), mounted, owned_mount, error)) {
                         printf("NEO98 HOST hdiutil %s %s -> %s\n", owned_mount ? "attach" : "reuse", request.path.c_str(), mounted.c_str());
                         drive = mounted;
                     } else {
                         printf("NEO98 HOST hdiutil attach %s failed: %s\n", request.path.c_str(), error.c_str());
-                        HostCdImage::Image probe;
-                        std::string unread;
-                        const bool readable = HostCdImage::IsImage(drive) && probe.Open(drive.c_str(), unread);
-                        if (!unread.empty()) printf("NEO98 HOST cdrom %s: %s\n", drive.c_str(), unread.c_str());
-                        fflush(stdout);
-                        if (!readable) {
-                            HostMenu::Notice("Could not mount CD-ROM", ("The CD was not changed.\n\n" + error).c_str());
-                            break;
-                        }
+                        // Both reasons: one of macOS alone does not say what is wrong with the file.
+                        if (!unread.empty()) error = "Neo98: " + unread + "\nmacOS: " + error;
+                        HostMenu::Notice("Could not mount CD-ROM", ("The CD was not changed.\n\n" + error).c_str());
+                        break;
                     }
                 }
                 // The same image again answers the mount point it already has.
