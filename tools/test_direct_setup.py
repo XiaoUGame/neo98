@@ -160,6 +160,14 @@ class DirectSetupTest(unittest.TestCase):
             self.assertIn('KEYBOARD_0000' + locale[1:], [section for _, section in plan.sections])
             self.assertEqual(setup_win98.LANGUAGES[{'L0409': 'EN', 'L0407': 'DE', 'L080A': 'ES', 'L040C': 'FR'}[locale]]['keyboard'], 'KEYBOARD_0000' + locale[1:])
 
+    def test_cd_known_by_its_checksum_and_by_its_files(self):
+        with patch.object(win98_iso, 'product_type', return_value='9'):
+            known = [direct_setup.of_the_cd('cd.iso', dict(entry, validation='sha256')) for entry in setup_win98.win98_c.supported_isos()]
+            russian = direct_setup.of_the_cd('cd.iso', dict(RECORD, language='RU', product_type='1'))
+        self.assertEqual([cd['NEO98_DIRECT_LOCALE'] for cd in known], ['L0409', 'L0407'])
+        for cd in known: self.assertEqual((cd['NEO98_DIRECT_PRODUCT'], cd['NEO98_DIRECT_PAGES']), ('9', '1252 850'))
+        self.assertEqual(russian, {'NEO98_DIRECT_LOCALE': 'L0419', 'NEO98_DIRECT_PRODUCT': '1', 'NEO98_DIRECT_PAGES': '1251 866'})
+
     def test_refused_key_is_exit_code_3_and_keeps_the_tree_before_the_key(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, _, finish, _ = self.setup(temporary, installed=False)
