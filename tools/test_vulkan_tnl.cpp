@@ -204,8 +204,13 @@ std::vector<Picture> Load(const char *path)
 }
 int main(int argc, char **argv)
 {
-    if (argc == 4 && !strcmp(argv[1], "--compare"))
+    if (argc == 4 && !strncmp(argv[1], "--compare", 9))
     {
+        // A renderer that runs on the processor (llvmpipe) rounds the coordinates
+        // of a texture by the way a triangle came, which shows where they lie on
+        // the edge of a texel, and a triangle that two edges of the view cut may
+        // lose its colours there. No card does; a few scenes in a hundred do.
+        const unsigned allowed = strcmp(argv[1], "--compare-software") ? 0 : Scenes / 20;
         const auto one = Load(argv[2]), other = Load(argv[3]);
         unsigned drawn = 0, bad = 0, worst = 0, most = 0;
         unsigned long long covered = 0, differ = 0;
@@ -231,7 +236,7 @@ int main(int argc, char **argv)
             if (part > 8 + seen / 200) { ++bad; printf("scene %u: %u of %u pixels differ, by %u at most\n", i, part, seen, largest); }
         }
         printf("VULKAN TNL %u scenes, %u with a picture, %llu pixels, %llu differ, %u at most in one\n", Scenes, drawn, covered, differ, most);
-        return bad || drawn < Scenes * 3 / 4;
+        return bad > allowed || drawn < Scenes * 3 / 4;
     }
     if (argc != 2) return 2;
     auto *gpu = HostVulkan::Install();
