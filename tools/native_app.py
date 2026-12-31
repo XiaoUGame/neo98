@@ -46,10 +46,10 @@ def macos_sdk_flags():
     if not (sdk and Path(sdk).is_dir()):
         return []
     headers = Path(sdk) / 'usr/include/c++/v1'
-    # The library of the system comes with the headers of the SDK. Those of
-    # LLVM 18 on an Intel Mac name functions macOS 15 does not have
-    # (__cxa_init_primary_exception).
-    own = ['-stdlib++-isystem', str(headers)] if platform.machine() == 'x86_64' and headers.is_dir() else []
+    # LLVM 18 on an Intel Mac brings C++ headers of its own, and a config file
+    # whose --sysroot, not -isysroot, names the libraries of the link: those of
+    # an older SDK. Headers and library both come from this one.
+    own = [f'--sysroot={sdk}', '-stdlib++-isystem', str(headers)] if platform.machine() == 'x86_64' and headers.is_dir() else []
     return ['-isysroot', sdk, *own]
 
 
