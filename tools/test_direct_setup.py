@@ -170,7 +170,12 @@ class DirectSetupTest(unittest.TestCase):
             russian = direct_setup.of_the_cd('cd.iso', dict(RECORD, language='RU', product_type='1'))
         self.assertEqual([cd['NEO98_DIRECT_LOCALE'] for cd in known], ['L0409', 'L0407'])
         for cd in known: self.assertEqual((cd['NEO98_DIRECT_PRODUCT'], cd['NEO98_DIRECT_PAGES']), ('9', '1252 850'))
-        self.assertEqual(russian, {'NEO98_DIRECT_LOCALE': 'L0419', 'NEO98_DIRECT_PRODUCT': '1', 'NEO98_DIRECT_PAGES': '1251 866'})
+        self.assertEqual(russian, {
+            'NEO98_DIRECT_LOCALE': 'L0419',
+            'NEO98_DIRECT_KEYBOARD': 'KEYBOARD_00000419',
+            'NEO98_DIRECT_PRODUCT': '1',
+            'NEO98_DIRECT_PAGES': '1251 866',
+        })
 
     def test_chinese_cd_selects_936_and_the_us_keyboard(self):
         with patch.dict(RECORD, language='CN'):
