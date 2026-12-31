@@ -49,6 +49,7 @@ struct Picture
 {
     const unsigned char *bits = nullptr;   // 32-bit X8R8G8B8 rows, top row first
     int width = 0, height = 0, pitch = 0;
+    bool dither = false;   // GL_DITHER, for a screen of 16 bits per pixel
 };
 
 class Context

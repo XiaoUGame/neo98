@@ -1584,6 +1584,7 @@ bool Context::Swap(Picture &picture, bool readback)
     picture.width = s.width;
     picture.height = s.height;
     picture.pitch = s.width * 4;
+    picture.dither = s.a.dither;
     s.present = false;
     return true;
 }
@@ -1602,6 +1603,7 @@ bool Context::Front(Picture &picture)
     picture.width = s.width;
     picture.height = s.height;
     picture.pitch = s.width * 4;
+    picture.dither = s.a.dither;
     return true;
 }
 bool Context::ShareWith(Context &other)
