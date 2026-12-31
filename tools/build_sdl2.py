@@ -89,6 +89,12 @@ def build():
         raise RuntimeError('SDL would be built without ' + ', '.join(missing) +
                            ': install their development packages (docs/BUILDING.md)')
     subprocess.run(['ninja', '-C', str(work), 'install/strip'], check=True)
+    if sys.platform == 'darwin':
+        # SDL calls itself @rpath/..., which a program that links it would
+        # have to resolve. By its full path it is found like Homebrew's, by a
+        # test program and by tools/mac_app.py, which puts it into the app.
+        library = (PREFIX / 'lib/libSDL2-2.0.0.dylib').resolve()
+        subprocess.run(['install_name_tool', '-id', str(PREFIX / 'lib/libSDL2-2.0.0.dylib'), str(library)], check=True)
     STAMP.write_text(PIN['sha256'] + '\n')
     print(f'SDL {PIN["version"]}: {PREFIX}')
     return PREFIX
