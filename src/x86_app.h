@@ -1863,6 +1863,7 @@ private:
     void OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture);
     void OpenGLRelease();
     void OpenGLStateSync();   // before a saved state: src/x86_opengl.cpp
+    void OpenGLStateLoaded(); // and after one was loaded
     // src/x86_glide.cpp: GLIDE2X.DLL, the Glide 2 driver of a 3dfx card, on
     // the same rasterizer.
     struct GlideState;

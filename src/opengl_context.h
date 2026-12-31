@@ -66,6 +66,10 @@ class Context
     // The client area of the window the context draws into; the buffers
     // follow it. Called when the context becomes current and before a swap.
     void Drawable(int width, int height);
+    // The buffers belong to the window. `other`: a context that draws into the
+    // window this one becomes current to, null for a window no other one has.
+    void JoinWindow(Context *other);
+    bool SameWindow(const Context &other) const;
     // PFD_SWAP_COPY: copy the completed back buffer into the front buffer.
     // CPU presenters also read the front buffer back from the backend.
     bool Swap(Picture &picture, bool readback = true);
@@ -79,6 +83,11 @@ class Context
     // Before a saved state: what was queued is drawn, and what the
     // rasterizer holds of the colour buffers goes into their bytes.
     void StateSync();
+    // After a load: new handles start behind the ones this context has, and a
+    // context without buffers gets them. The first for all contexts before
+    // the second for any.
+    void StateHandles() const;
+    void StateLoaded();
     // wglShareLists: this context uses the lists and textures of `other`.
     bool ShareWith(Context &other);
     const Format &PixelFormat() const { return format; }

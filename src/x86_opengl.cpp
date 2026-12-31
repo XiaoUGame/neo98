@@ -315,6 +315,16 @@ void Application::OpenGLStateSync()
     for (auto &context : opengl->contexts)
         if (context) context->StateSync();
 }
+// A state of 0.2.45 or older has the buffers in the context and counts the
+// handles in each of them.
+void Application::OpenGLStateLoaded()
+{
+    if (!opengl) return;
+    for (const auto &context : opengl->contexts)
+        if (context) context->StateHandles();
+    for (const auto &context : opengl->contexts)
+        if (context) context->StateLoaded();
+}
 
 // The client area of a window, the size the buffers of a context follow. One
 // that covers the screen and goes on past its edges has buffers of the size of
@@ -518,6 +528,16 @@ unsigned Application::OpenGLApi(unsigned entry, const unsigned *a)
         if (!context) return 0;
         const unsigned hwnd = User::WindowFromDC(a[0]);
         if (hwnd) st.context_windows[a[1] - 1] = hwnd;
+        OpenGL::Context *beside = nullptr;
+        bool shared = false; // with a context of the window it leaves
+        for (unsigned i = 0; i < st.contexts.size(); ++i)
+        {
+            if (i == a[1] - 1 || !st.contexts[i]) continue;
+            shared |= context->SameWindow(*st.contexts[i]);
+            if (!beside && st.context_windows[i] == st.context_windows[a[1] - 1] &&
+                st.contexts[i]->PixelFormat().double_buffer == context->PixelFormat().double_buffer)
+                beside = st.contexts[i].get();
+        }
         int width = 1, height = 1;
         ClientSize(st.context_windows[a[1] - 1], width, height);
         if (st.scanout)
@@ -525,6 +545,7 @@ unsigned Application::OpenGLApi(unsigned entry, const unsigned *a)
             if (User::ScanoutBits() == st.scanout) User::SettleScanout();
             st.scanout = nullptr;
         }
+        if (beside || shared) context->JoinWindow(beside);
         context->Drawable(width, height);
         st.current[thread] = a[1];
         if (!st.table)
@@ -631,5 +652,6 @@ OpenGL::Context *Application::OpenGLContext(unsigned) { return nullptr; }
 void Application::OpenGLPresent(unsigned, const OpenGL::Picture &) {}
 void Application::OpenGLRelease() { delete opengl; opengl = nullptr; }
 void Application::OpenGLStateSync() {}
+void Application::OpenGLStateLoaded() {}
 } // namespace X86
 #endif
