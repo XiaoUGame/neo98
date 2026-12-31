@@ -3,6 +3,7 @@
 #include "win98_indirect_dialog.h"
 #include "win98_dialog_dispatch.h"
 #include "x86_app.h"
+#include "user_modal_paint.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -922,6 +923,7 @@ unsigned Application::ResumeHostCall()
 }
 unsigned Application::RunModal(unsigned hwnd, bool recorded)
 {
+    User::ModalPaintScope modal_paint;
     auto *dialog = FindDialog(hwnd);
     if (!dialog)
         return 0xffffffff;

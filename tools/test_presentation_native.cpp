@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "../src/user.h"
+#include "../src/user_modal_paint.h"
+#ifdef NEO98_RUNTIME_CONTENT
+#include "runner_windows_fonts.h"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 static std::vector<unsigned char> previous;
 static unsigned callbacks;
+static bool frameUnchanged()
+{
+    return !memcmp(previous.data(),User::Pixels(),previous.size());
+}
 static unsigned pixel(int x,int y)
 {
     const auto *p=User::Pixels()+(y*800+x)*4;
@@ -26,17 +34,37 @@ static void fill(User::HWND h,int width,int height,unsigned colour)
 static void draw(void*,unsigned,unsigned,Gdi::HDC dc,const Gdi::RECT&r,unsigned)
 {
     ++callbacks;
+    if (callbacks == 2)
+    {
+        // A modal dialog opened by an owner-draw callback must publish
+        // new frames until it closes, then restore the outer paint guard.
+        assert(!User::Render());
+        {
+            User::ModalPaintScope modal;
+            auto popup=User::CreateWindow("STATIC","",0x90000000,400,300,80,40,0,0,0);
+            assert(popup);User::CompleteCreation(popup);
+            assert(User::Render());
+            assert(User::MoveWindow(popup,500,300,80,40));
+            assert(User::Render());
+            assert(User::DestroyWindow(popup));
+        }
+        assert(!User::Render());
+        previous.assign(User::Pixels(),User::Pixels()+previous.size());
+    }
     // Callbacks run on the owning thread, outside composition. They must not
     // modify the published image midway through a composition pass.
     assert(!User::Rendering());
-    assert(!memcmp(previous.data(),User::Pixels(),previous.size()));
+    assert(frameUnchanged());
     auto brush=Gdi::CreateSolidBrush(Gdi::RGB(255,0,0));
     assert(Gdi::FillRect(dc,&r,brush));Gdi::DeleteObject(brush);
     User::DrawingChanged(dc);
-    assert(!memcmp(previous.data(),User::Pixels(),previous.size()));
+    assert(frameUnchanged());
 }
 int main()
 {
+#ifdef NEO98_RUNTIME_CONTENT
+    if (!RunnerWindowsData::LoadWithFonts()) return 1;
+#endif
     assert(User::Initialize());assert(User::Render());
     previous.assign(User::Pixels(),User::Pixels()+800*600*4);
     auto h=User::CreateWindow("BUTTON","",0x9000000b,20,20,100,40,0,0,0);
@@ -48,14 +76,12 @@ int main()
     // publishes it.
     assert(User::ServeControlPaints()==1);assert(callbacks==1);
     assert(User::Render());
-    assert(memcmp(previous.data(),User::Pixels(),previous.size()));
-    previous.assign(User::Pixels(),User::Pixels()+previous.size());
+    assert(!frameUnchanged());
     // Moving a window preserves its content.
     User::MoveWindow(h,30,30,100,40);
     assert(!User::PendingControlPaint());
     assert(User::Render());
     assert(!User::PendingControlPaint());
-    previous.assign(User::Pixels(),User::Pixels()+previous.size());
     // Invalidation requests a paint serviced only by the owning thread.
     User::InvalidateRect(h,nullptr,true);
     assert(User::PendingControlPaint());
