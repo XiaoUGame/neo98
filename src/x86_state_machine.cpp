@@ -1300,6 +1300,7 @@ struct Machine
         Files::System().StateBind();
         DropSockets();
         for (unsigned p = 0; p < guests.count; ++p) guests.processes[p]->OpenGLStateLoaded();
+        Application::Load3DSettings(); // of the state's registry
         Text(error, error_bytes, "");
         return host.first;
     }

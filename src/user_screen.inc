@@ -578,7 +578,8 @@ void SetGammaRamp(const unsigned short *ramp)
 }
 void SetScreenBrightness(float gamma)
 {
-    if (!(gamma >= 0.5f && gamma <= 3) || gamma == screen_brightness) return;
+    if (!(gamma >= 0.5f && gamma <= 3) || (gamma == 1 && screen_brightness == 1)) return;
+    // The same value again counts too: a state brings a table of its own.
     GammaDefault();
     screen_brightness = gamma;
     GammaChanged();
