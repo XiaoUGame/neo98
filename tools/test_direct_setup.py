@@ -216,6 +216,19 @@ class DirectSetupTest(unittest.TestCase):
             finally:
                 win98_names.use()
 
+    def test_cp936_uppercase_preserves_unrepresentable_names(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            drive = Path(temporary) / 'C'
+            drive.mkdir()
+            index = drive / '.neo98-index'
+            original = b'0\t0\t0\tFILE.TXT\t' + '\u0101'.encode('cp936') + b'\n'
+            index.write_bytes(original)
+            script = Path(__file__).parent / 'direct_setup/tools/upper83.py'
+            subprocess.run([sys.executable, str(script), temporary], check=True,
+                           env=os.environ | {'NEO98_DIRECT_PAGES': '936 936'},
+                           stdout=subprocess.DEVNULL)
+            self.assertEqual(index.read_bytes(), original)
+
     def test_refused_key_is_exit_code_3_and_keeps_the_tree_before_the_key(self):
         with tempfile.TemporaryDirectory() as temporary:
             result, _, finish, _ = self.setup(temporary, installed=False)

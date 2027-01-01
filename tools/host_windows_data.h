@@ -185,7 +185,7 @@ template<unsigned Capacity> bool copy(Win98LocalizedBytes<Capacity> &target, con
 // it. So the tables Neo98 reads have to be there, whole, whatever follows them.
 inline bool codePage(const Bytes &data) {
     Reader r{data};
-    if (data.size() < 512 || r.get(0, 4)) return false;
+    if (data.size() < 512 || r.get(0, 4) > 1) return false;
     unsigned at[16];
     for (unsigned i = 1; i < 16; ++i) {
         const unsigned words = r.get(i * 4, 4);
@@ -198,7 +198,9 @@ inline bool codePage(const Bytes &data) {
         {1, 22, false}, {2, 512, false}, {3, 512, true}, {5, 512, false}, {6, 256, false}, {7, 256, false}, {15, 512, false}};
     for (const auto &part : parts)
         if (at[part.table] ? at[part.table] + part.bytes > data.size() : !part.optional) return false;
-    if (r.get(at[1], 2) != 1) return false; // One byte for a character.
+    const unsigned character_size = r.get(at[1], 2);
+    if (character_size == 2) return r.get(0, 4) == 1 && at[4] && at[4] + 512 <= data.size();
+    if (character_size != 1 || r.get(0, 4)) return false;
     for (unsigned high = 0; high < 256; ++high) {
         const unsigned middle = at[5] + r.get(at[5] + high * 2, 2) * 2;
         r.slice(middle, 32);
