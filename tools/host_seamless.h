@@ -561,6 +561,9 @@ bool NextMouse(MouseEvent &event);
 // transparent to the mouse, at the places of the guest's screen (`anchor`
 // lies over it); an empty list hides them.
 void Trail(SDL_Window *anchor, const std::vector<TrailPicture> &pictures);
+// The Mac goes on sending scroll events after the fingers left the trackpad,
+// whatever SDL tells AppKit. AppKit reads it while SDL starts: call it before.
+void KeepMomentum();
 // Watches the scrollWheel events of the application for the SDL window:
 // HostScrollSeen of tools/host_wheel.h.
 void WatchScroll();

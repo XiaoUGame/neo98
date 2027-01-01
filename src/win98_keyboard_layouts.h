@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
-// The layout records of the.KBD files Windows 98 installs for the layouts NEO98
-// offers (KBDUS.KBD, KBDGR.KBD, KBDSP.KBD, KBDLA.KBD, KBDNO.KBD, KBDFR.KBD,
+// The layout records of the.KBD files of seven layouts, which work without a
+// file of the installation (KBDUS.KBD, KBDGR.KBD, KBDSP.KBD, KBDLA.KBD, KBDNO.KBD, KBDFR.KBD,
 // KBDRU.KBD), in the native form of
 // win98_keyboard_translate.h, and the state KEYBOARD.DRV keeps in its own data
 // segment. USER32!ToAscii (src/x86_keyboard_translate.cpp) and USER's
@@ -540,12 +540,36 @@ inline const Layout Layouts[] = {
 };
 } // namespace Tables
 
-// KEYBOARD.DRV : the record of an installed language, or null.
-inline const Layout *FindLayout(unsigned language)
+// Every other layout comes from its file on drive C:, through this
+// (src/keyboard_files.cpp). Null in a program without a machine.
+inline const Layout *(*LayoutFromFile)(unsigned handle) = nullptr;
+
+// The layout of the runtime itself with this number, the name of its key
+// under HKLM\System\CurrentControlSet\Control\Keyboard Layouts.
+inline const Layout *BuiltLayout(unsigned number)
 {
     for (const auto &layout : Tables::Layouts)
-        if (layout.language == (language & 65535)) return &layout;
+        if (layout.language == number) return &layout;
     return nullptr;
+}
+
+// KEYBOARD.DRV : the record of a layout handle, or null. The high word names
+// the layout, the low one the language it is used for (04070409h is the
+// German layout for English); a high word from F000h on is the number of a
+// variant (F0010409h, US-International). A language alone is its own layout.
+inline const Layout *FindLayout(unsigned handle)
+{
+    const unsigned high = handle >> 16;
+    if (high < 0xf000)
+        if (const Layout *layout = BuiltLayout(high ? high : handle)) return layout;
+    return LayoutFromFile ? LayoutFromFile(handle) : nullptr;
+}
+
+// Whether the right ALT key is ALT GR.
+inline bool HasAltGr(unsigned handle)
+{
+    const Layout *layout = FindLayout(handle);
+    return layout && (layout->flags & FlagAltGr);
 }
 
 // KEYBOARD.DRV keeps the pending dead key, the Alt sequence and its leading

@@ -127,7 +127,7 @@ class DirectSetupTest(unittest.TestCase):
             for name in ('setupc.inf', 'winver.inf'): (work / 'flat' / name).write_text('[A]\n' + other + strings, encoding='latin-1')
             with self.assertRaises(install.Failed): install.Steps.time_zone_jobs(steps)
 
-    def test_keyboard_file_of_the_language_of_the_cd(self):
+    def test_keyboard_files(self):
         sys.path.insert(0, str(direct_setup.SCRIPTS / 'tools'))
         import finish
         layouts = 'hkey_local_machine\\system\\currentcontrolset\\control\\keyboard layouts\\'
@@ -136,11 +136,14 @@ class DirectSetupTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             flat, system = Path(temporary) / 'flat', Path(temporary) / 'SYSTEM'; flat.mkdir(); system.mkdir()
             for name in ('kbdfr.kbd', 'kbdgr.kbd', 'kbdla.kbd', 'kbdus.kbd'): (flat / name).write_text(name)
-            for locale, name in (('00000407', 'KBDGR.KBD'), ('0000080A', 'KBDLA.KBD'), ('0000040C', 'KBDFR.KBD')):
+            (flat / 'kbdus.txt').write_text('no layout')
+            (system / 'KBDUS.KBD').write_text('of Setup')
+            for locale, name in (('00000407', 'kbdgr.kbd'), ('0000080A', 'kbdla.kbd'), ('0000040C', 'kbdfr.kbd')):
                 registry['hkey_users\\.default\\control panel\\international'] = {'locale': f'"{locale}"'}
-                finish.keyboard(registry, flat, system)
-                self.assertEqual((system / name).read_text(), name.lower())
-            self.assertEqual(sorted(p.name for p in system.iterdir()), ['KBDFR.KBD', 'KBDGR.KBD', 'KBDLA.KBD'])
+                self.assertEqual(finish.keyboard(registry, flat, system), name)
+                self.assertEqual((system / name.upper()).read_text(), name)
+            self.assertEqual(sorted(p.name for p in system.iterdir()), ['KBDFR.KBD', 'KBDGR.KBD', 'KBDLA.KBD', 'KBDUS.KBD'])
+            self.assertEqual((system / 'KBDUS.KBD').read_text(), 'of Setup')
             registry['hkey_users\\.default\\control panel\\international'] = {}
             self.assertEqual(finish.keyboard(registry, flat, system), '')
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "gdi.h"
 #include <new>
+#include <stddef.h>
 #include <stdlib.h>
 #if defined(__APPLE__) || defined(__linux__)
 #include <unistd.h>
@@ -2159,6 +2160,51 @@ bool CopySurface(HDC target, int x, int y, const DibEng::Bitmap &source)
                            &source,clip.left-area.left,clip.top-area.top,SRCCOPY,brush)) return false;
     }
     return true;
+}
+namespace {
+// A 4x4 Bayer threshold in place of the rounding to five or six bits. An
+// intensity the narrow channel holds exactly stays what it is.
+struct PictureDither
+{
+    unsigned char five[16][256] = {}, six[16][256] = {};
+    constexpr PictureDither()
+    {
+        for (unsigned t = 0; t < 16; ++t)
+            for (unsigned v = 0; v < 256; ++v) { five[t][v] = Of(v, 31, t); six[t][v] = Of(v, 63, t); }
+    }
+    static constexpr unsigned char Of(unsigned v, unsigned levels, unsigned threshold)
+    {
+        const unsigned nearest = (v * levels + 127) / 255;
+        if ((nearest * 255 + levels / 2) / levels == v) return (unsigned char)nearest;
+        return (unsigned char)((32 * v * levels + 255 * (2 * threshold + 1)) / (32 * 255));
+    }
+};
+constexpr PictureDither picture_dither;
+constexpr unsigned char PictureBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+}
+
+bool CopyPicture(HDC target, const DibEng::Bitmap &source, bool dither)
+{
+    auto *c = DC(target);
+    const auto *object = c ? Find(c->current.bitmap, BitmapObject) : nullptr;
+    if (!dither || !object || object->bitmap.depth != 16 || source.depth != 32 || !DibEng::Valid(source))
+        return CopySurface(target, 0, 0, source);
+    const bool rgb565 = Surface565(*object);
+    std::vector<unsigned short> pixels(size_t(source.width) * size_t(source.height));
+    for (int y = 0; y < source.height; ++y)
+    {
+        const auto *in = reinterpret_cast<const unsigned *>(source.bits + ptrdiff_t(y) * source.stride);
+        unsigned short *out = pixels.data() + size_t(y) * size_t(source.width);
+        for (int x = 0; x < source.width; ++x)
+        {
+            const unsigned p = in[x], t = PictureBayer[y & 3][x & 3];
+            const unsigned red = picture_dither.five[t][(p >> 16) & 255], blue = picture_dither.five[t][p & 255];
+            out[x] = (unsigned short)(rgb565 ? red << 11 | unsigned(picture_dither.six[t][(p >> 8) & 255]) << 5 | blue
+                                             : red << 10 | unsigned(picture_dither.five[t][(p >> 8) & 255]) << 5 | blue);
+        }
+    }
+    return CopySurface(target, 0, 0, {reinterpret_cast<unsigned char *>(pixels.data()), source.width, source.height,
+                                      source.width * 2, 16});
 }
 bool ResetSurfaceDC(HDC handle)
 {

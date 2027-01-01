@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include "win98_draw_text_gdi.h"
 #include "user.h"
+#include "user_modal_paint.h"
 #include "win98_mouse_acceleration.h"
 #include <new>
 #include "gdi_truetype.h"
@@ -47,8 +48,6 @@
 
 namespace User {
 bool PopupRouteInput(const InputPacket&);void PaintPopupMenus();void ResetPopupMenus();void PopupWindowDestroyed(HWND);
-unsigned ServeControlPaints();
-unsigned ServeDragIcons();
 bool PendingPopupPaint();unsigned ServePopupPaints();
 void FreeWindowHotKeys(HWND);void ResetHotKeys();
 namespace {
@@ -404,7 +403,16 @@ void *caret_bracket_context=nullptr;CaretBracket caret_bracket=nullptr;
 bool HideCaretFor(HWND h){return caret_bracket&&caret_bracket(CallbackContext(caret_bracket_context,h),h,true);}
 void ShowCaretFor(HWND h){if(caret_bracket)caret_bracket(CallbackContext(caret_bracket_context,h),h,false);}
 bool rendering = false;
-bool serving_controls = false;
+// The threads inside ServeControlPaints that have no dialog of their own open
+// in there, one at most but for the moment such a dialog closes, and the one
+// that came last.
+unsigned control_passes = 0, control_pass_process = 0, control_pass_thread = 0;
+void EnterControlPass(unsigned process, unsigned thread)
+{
+    ++control_passes;
+    control_pass_process = process;
+    control_pass_thread = thread;
+}
 bool serving_drag_icons = false;
 // Display invalidation and content generation. Content changes increment the
 // generation; a window with an older generation needs painting, like
@@ -1576,6 +1584,11 @@ void PaintControlContent(HWND h, Window &w, Gdi::HDC dc)
             owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,(w.pressed?1:0)|(!IsEnabled(h)?4:0)|(focus==h?16:0));
             if(stale()){Gdi::RestoreDC(dc,-1);return;}
 
+        } else if(w.label && (w.style&0x1f)==0xd && owner_draw) {
+            // SS_OWNERDRAW: the parent draws, over nothing of USER's.
+            Gdi::RECT bounds={0,0,client.right,client.bottom};
+            owner_draw(CallbackContext(control_context,w.parent),w.parent,h,dc,bounds,w.enabled?0:4);
+            if(stale()){Gdi::RestoreDC(dc,-1);return;}
         } else {
             // A STATIC greys its text for its own WS_DISABLED only (USER
             // Windows 98 tests the window's style before DrawState with
@@ -7760,24 +7773,33 @@ void KeyboardModifiers(unsigned mask)
         if (input.Down(vk[i]) != bool(mask & (1u << i)))
             KeyboardRaw(vk[i], 0, mask & (1u << i), scans[i], i == 3 || i == 4 || i == 6 || i == 7);
 }
-// The language of the first layout KEYBOARD.DRV has loaded; the runtime
-// installs the same ones for all processes
-// (X86::Application::ConfigureKeyboardLayout). With several a thread can have
-// changed to another.
+// The first layout KEYBOARD.DRV has loaded, its handle or its language
+// alone; the runtime installs the same ones for all processes
+// (X86::Application::ConfigureKeyboardLayout, ShareKeyboardLayouts). With
+// several a thread can have changed to another.
 static unsigned keyboard_language = 0x0409;
+static bool keyboard_changed = false;
 static KeyboardLayouts keyboard_layouts = nullptr;
-void SetKeyboardLanguage(unsigned language) { keyboard_language = language & 65535; }
+void SetKeyboardLanguage(unsigned layout, bool changed)
+{
+    keyboard_language = layout;
+    keyboard_changed = keyboard_changed || changed;
+}
 void SetKeyboardLayouts(KeyboardLayouts provider) { keyboard_layouts = provider; }
 static unsigned AskKeyboard(unsigned thread, KeyboardQuestion question, unsigned language = 0)
 {
     return keyboard_layouts && thread ? keyboard_layouts(thread, question, language) : 0;
 }
-static unsigned ThreadLanguage(unsigned thread)
+static unsigned ThreadLayout(unsigned thread)
 {
     const unsigned layout = AskKeyboard(thread, KeyboardQuestion::Layout);
-    return layout ? layout & 65535 : keyboard_language;
+    return layout ? layout : keyboard_language;
 }
-unsigned KeyboardLanguage() { return ThreadLanguage(WindowThread(focus ? focus : foreground)); }
+unsigned KeyboardLanguage() { return ThreadLayout(WindowThread(focus ? focus : foreground)); }
+bool OwnKeyboardLayout()
+{
+    return keyboard_changed || AskKeyboard(WindowThread(focus ? focus : foreground), KeyboardQuestion::Layout);
+}
 // WM_INPUTLANGCHANGEREQUEST, 1 for a layout of the machine's own characters;
 // DefWindowProc activates it.
 static void ChangeLayout(unsigned layout)
@@ -7825,7 +7847,7 @@ static void LayoutKeys(const InputPacket &p)
 int TranslateKey(unsigned vk, unsigned lparam, unsigned char out[2], const unsigned char *state)
 {
     out[0] = out[1] = 0;
-    const auto *layout = Win98KeyboardTranslate::FindLayout(ThreadLanguage(active_thread));
+    const auto *layout = Win98KeyboardTranslate::FindLayout(ThreadLayout(active_thread));
     if (!layout) return 0;
     const unsigned scan = lparam >> 16;
     const unsigned flags = ((scan & 0x100) >> 7) | (PopupSession() ? 1u : 0u);
@@ -8060,12 +8082,6 @@ bool PendingControlPaint()
     }
     return false;
 }
-// A paint that is still open does not stop this. Win98 keeps the update
-// region per window and hands out QS_PAINT for every window of a thread that
-// waits for messages; a program may run a modal loop inside WM_PAINT, and
-// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
-// The port counted open paints for the whole system here, so no control of
-// any thread was painted until that paint ended.
 // USER (ECGetBrush). A read-only or disabled EDIT of a 4.0 program
 // asks with WM_CTLCOLORSTATIC, any other with WM_CTLCOLOREDIT; DefWindowProc
 // answers COLOR_3DFACE and COLOR_WINDOW. A disabled one then writes in
@@ -8114,14 +8130,32 @@ void AskEditColors(HWND h)
     w->edit_color_pending = false;
     if (changed) dirty = true;
 }
+// Only the pass of the thread the dialog belongs to: another program may open
+// one while this one paints, and close it when the pass is long over.
+ModalPaintScope::ModalPaintScope()
+    : process(CurrentProcess()), thread(CurrentThread()),
+      was_serving(control_passes && control_pass_process == process && control_pass_thread == thread)
+{
+    if (!was_serving) return;
+    --control_passes;
+    control_pass_process = control_pass_thread = 0;
+}
+ModalPaintScope::~ModalPaintScope() { if (was_serving) EnterControlPass(process, thread); }
+
+// A paint that is still open does not stop this. Win98 keeps the update
+// region per window and hands out QS_PAINT for every window of a thread that
+// waits for messages; a program may run a modal loop inside WM_PAINT, and
+// Dev-C++ shows its "Tip of the day" that way from the paint of its main form.
+// The port counted open paints for the whole system here, so no control of
+// any thread was painted until that paint ended.
 unsigned ServeControlPaints()
 {
-    if (serving_controls || rendering || !screen) return 0;
+    if (control_passes || rendering || !screen) return 0;
     // Leave the request pending for the next pass while another thread holds
     // the primary surface lock.
     if (ScreenLockedElsewhere(CurrentProcess(), CurrentThread())) return 0;
     SettleGeometry();
-    serving_controls = true;
+    EnterControlPass(CurrentProcess(), CurrentThread());
     unsigned painted = 0;
     // Callbacks can create or destroy windows. Resolve every handle again
     // before painting. Every paint below is for a window of the bound task.
@@ -8165,7 +8199,7 @@ unsigned ServeControlPaints()
     }
     painted += ServePopupPaints();
     painted += ServeOwnerBars();
-    serving_controls = false;
+    --control_passes;
     ServeDragIcons();
     return painted;
 }
@@ -8176,7 +8210,7 @@ unsigned ServeControlPaints()
 // window record. The composition itself never calls into a guest.
 unsigned ServeDragIcons()
 {
-    if (!drag_icon || serving_controls || serving_drag_icons || rendering) return 0;
+    if (!drag_icon || control_passes || serving_drag_icons || rendering) return 0;
     serving_drag_icons = true;
     unsigned asked = 0;
     for (unsigned i = 0; i < window_top; ++i)
@@ -8217,7 +8251,7 @@ unsigned ServeDragIcons()
 #include "user_desktop.inc"
 bool Render()
 {
-    if(!screen||rendering||serving_controls)return false;
+    if(!screen||rendering||control_passes)return false;
     // Do not draw while another thread holds a DirectDraw primary surface
     // lock. Leave the request pending.
     if(ScreenLockedElsewhere(CurrentProcess(),CurrentThread()))return false;

@@ -343,7 +343,11 @@ unsigned Application::KernelPathApi(ApiName name, const unsigned *a)
             char path[1024];
             if (!e.String(e.core.current, path) || strlen(path) >= sizeof files.current)
             { Fail("Current directory exceeds native session capacity"); result = 0; }
-            else files.Adopt(path);
+            else
+            {
+                files.Adopt(path);
+                if (Win16Process()) files.Letter(files.current);
+            }
         }
     }
     else if (API_IS(name,"GetTempPathA")) result = TempPath(e, e.core, a[0], a[1]);

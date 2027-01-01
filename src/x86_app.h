@@ -147,7 +147,10 @@ class Application final : private Pe32::AddressSpace
     static void KeepGuestClock();
     static ClockStorage *guest_clock_storage;
     static bool guest_clock_frozen;
-    bool ConfigureKeyboardLayout(const char *map); // Installed physical provider: DE, US, ES, LA, NO or FR, before Start.
+    // The layouts of the machine, before Start: "DE", "US", "ES", "LA", "NO",
+    // "FR", "RU" or the eight digits of any other one, "0000041D"; several
+    // with commas between them.
+    bool ConfigureKeyboardLayout(const char *map);
     // VkKeyScan of the installed layout: shift state (1 SHIFT, 2 CTRL, 4 ALT)
     // over the virtual key, FFFFh when the layout has no key for it.
     unsigned KeyScan(unsigned character);
@@ -255,9 +258,16 @@ class Application final : private Pe32::AddressSpace
     {
         return api_calls;
     }
-    // Pictures the display driver put on the screen: flips, and blits into
-    // the primary surface (a game in a window). A frame counter for tests.
+    // Pictures the program put on the screen: flips, blits into the primary
+    // surface (a game in a window), and those of Glide and OpenGL.
     unsigned HalPresents() const { return hal_presents; }
+    void CountHalPresent()
+    {
+        ++hal_presents;
+        ++session_presents;
+    }
+    // The same of all programs of the machine, for the host's window.
+    static unsigned SessionPresents() { return session_presents; }
     // A host may present a synchronized flip immediately. The display's
     // retrace clock is shared by all programs, including shell children.
     static unsigned PacedFrameSerial() { return paced_frame_serial; }
@@ -519,6 +529,7 @@ private:
     unsigned NewHookHandle();
     unsigned LinkHook(HookEnvironment &, unsigned handle, int type, unsigned thread, unsigned procedure);
     static Application *HookThreadOwner(unsigned thread);
+    void ShareKeyboardLayouts();
     unsigned SetForeignThreadHook(int type, unsigned procedure, unsigned module, unsigned thread);
     struct CbtDestroyEnvironment;
     unsigned CbtDestroyWindow(unsigned,bool);
@@ -1694,6 +1705,7 @@ private:
     bool dci_frame_access = false;
     unsigned long long dci_frame_time = 0;   // one clock for the whole display
     static inline unsigned paced_frame_serial = 0;
+    static inline unsigned session_presents = 0;   // SessionPresents
     void PaceFrame(unsigned periods = 1);    // src/x86_ddraw_driver.cpp
     unsigned DciEndAccess(unsigned surface);
     unsigned DciDestroySurface(unsigned surface);
@@ -1851,6 +1863,7 @@ private:
     void OpenGLPresent(unsigned hwnd, const OpenGL::Picture &picture);
     void OpenGLRelease();
     void OpenGLStateSync();   // before a saved state: src/x86_opengl.cpp
+    void OpenGLStateLoaded(); // and after one was loaded
     // src/x86_glide.cpp: GLIDE2X.DLL, the Glide 2 driver of a 3dfx card, on
     // the same rasterizer.
     struct GlideState;
@@ -1867,7 +1880,7 @@ private:
     void GlideStateSync();   // before a saved state: src/x86_glide.cpp
     void GlideReadScreen();  // writes the bytes of a picture shown without a copy
     bool GlideRegistryString(const char *value, char *out, unsigned capacity);
-    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "Glide" of the display
+    // src/x86_glide_page.inc: GLIDEPAG.DLL, the page "3D Tools" of the display
     // properties, a shell extension of DESK.CPL. Its entries take the route
     // of the driver with numbers from 0x1000.
     static const char *GlidePageModule();
@@ -1875,7 +1888,10 @@ private:
     static unsigned GlidePageArgumentCount(const char *name);   // stack words, or ~0u
     unsigned GlidePageApi(unsigned entry, const unsigned *args);
     unsigned GlidePageTables();
-    bool GlidePageStore(int scale, bool smooth);
+    bool GlidePageStore(const char *const *names, const int *values, unsigned count);
+    void GlidePageBanner(unsigned item);
+    void GlidePageInfo(unsigned card, unsigned label);
+    static void Load3DSettings();
     HalSurface *HalSurfaceByLcl(unsigned lcl);
     HalSurface *HalSurfaceByHandle(unsigned handle, bool buffer = false, unsigned local = 0);
     bool HalBufferBytes(unsigned lcl, unsigned &address, unsigned &size);
@@ -3712,7 +3728,7 @@ private:
     void ProcessSentMessages(bool activations = true);
     unsigned SendCrossThread(unsigned,unsigned,unsigned,unsigned,unsigned timeout=0,unsigned flags=0,bool *completed=nullptr);
     // SendNotifyMessage to a window of another thread: queued, no wait.
-    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp);
+    unsigned SendNotify(unsigned hwnd,unsigned message,unsigned wp,unsigned lp,unsigned callback=0,unsigned data=0);
     bool CopyMessageString(Application&receiver,unsigned string,unsigned&block);
     unsigned SentMessageApi(ApiName,const unsigned *);
     void FreeSentMessages();

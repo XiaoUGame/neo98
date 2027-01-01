@@ -15,6 +15,7 @@
 #include "crash_report_files.h"
 #include "guest_screen_scale.h"
 #include "host_audio.h"
+#include "host_fps_title.h"
 #include "host_text.h"
 #include "host_menu.h"
 #include "host_send_key.h"
@@ -23,6 +24,7 @@
 #include "host_gpu.h"
 #include "../src/gpu_backend.h"
 #include "host_net.h"
+#include "host_network/service.h"
 #include "host_comm.h"
 #include "host_dos_vm.h"
 #include "host_soundfont.h"
@@ -190,9 +192,11 @@ static unsigned character_for(const SDL_Keysym &k, unsigned vk)
     if (c >= 'a' && c <= 'z') { if (shift != caps) c -= 32; return c; }
     if (shift) {
         // By the key: the layout of the host may be another one (NEO98_KEYMAP).
-        const auto &shifted = Win98KeyboardTranslate::FindLayout(HostKeymap::Language())->state[2];
-        const int at = Win98KeyboardTranslate::Find(shifted.keys, shifted.count, vk);
-        if (at >= 0) return shifted.chars[at];
+        using namespace Win98KeyboardTranslate;
+        const auto *layout = FindLayout(HostKeymap::Language());
+        const Shift *shifted = layout ? State(*layout, ModifierShift) : nullptr;
+        const int at = shifted ? Find(shifted->keys, shifted->count, vk) : -1;
+        if (at >= 0) return shifted->chars[at];
     }
     return c;
 }
@@ -1003,8 +1007,10 @@ static bool StartVideo()
     // momentum of the trackpad (AppleMomentumScrollSupported = NO) unless
     // this hint says otherwise; then the Mac sends nothing after the fingers
     // left, neither to the SDL window nor to the windows of the seamless
-    // view, and a swipe stops dead.
+    // view, and a swipe stops dead. SDL 2 itself (the Intel package) says no
+    // and has no hint: HostSeamless::KeepMomentum.
     SDL_SetHint("SDL_MAC_SCROLL_MOMENTUM", "1");
+    HostSeamless::KeepMomentum();
     started = SDL_Init(SDL_INIT_VIDEO) == 0;
     return started;
 }
@@ -2313,6 +2319,9 @@ int main(int real_argc, char **real_argv)
     // The safe mode starts without the drivers of the network.
     NetHost::Install(safe_mode ? nullptr : &net);
     if (safe_mode) User::SetSafeMode();
+    // The shared folders of the network, as drives and under their names.
+    static HostNetwork::Service shares;
+    if (!safe_mode) shares.Install([] { return net.Online(); });
     // --offline starts with the cable pulled; the menu Network plugs it in
     // and pulls it while the machine runs.
     if (offline) net.SetOnline(false);
@@ -3022,6 +3031,7 @@ int main(int real_argc, char **real_argv)
         return mouse_recentres();
     };
     bool title_stale = false;
+    HostFpsTitle fps_title;
     std::string shown_program_title;
     auto mouse_release = [&](const char *why) {
         if (mouse_hold.released || !mouse_held()) return false;
@@ -3327,7 +3337,7 @@ int main(int real_argc, char **real_argv)
     // Windows key alone (the Start menu).
     bool command_chord = false;
     auto guest_modifiers = [&]() {
-        unsigned mask = modifier_mask(HostKeymap::Language() != 0x409);
+        unsigned mask = modifier_mask(Win98KeyboardTranslate::HasAltGr(HostKeymap::Language()));
         if (!(mask & (8u | 128u))) command_chord = false;
         if (command_chord) mask &= ~(8u | 128u);
         return mask;
@@ -6510,6 +6520,7 @@ int main(int real_argc, char **real_argv)
         const unsigned stalled_ms = (unsigned)std::chrono::duration_cast<std::chrono::milliseconds>(
                                         now - waiting_since).count();
         // The title follows the program in a program mode.
+        if (fps_title.Update(now, X86::Application::SessionPresents(), stalled || machine_paused)) title_stale = true;
         {
             std::string wanted;
             if (seamless && !overlay_on) {
@@ -6540,6 +6551,8 @@ int main(int real_argc, char **real_argv)
                 snprintf(title, sizeof title, "%s [Pause]", name);
             else if (stalled)
                 snprintf(title, sizeof title, "%s [unresponsive for %u s]%s", name, stalled_ms / 1000, mouse);
+            else if (fps_title.Shown())
+                snprintf(title, sizeof title, "%s - %u FPS%s", name, fps_title.Shown(), mouse);
             else
                 snprintf(title, sizeof title, "%s%s", name, mouse);
             SDL_SetWindowTitle(window, title);

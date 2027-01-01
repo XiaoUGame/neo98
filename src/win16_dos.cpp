@@ -1913,8 +1913,8 @@ bool Application::Win16DosLongName(unsigned ax, unsigned &result, unsigned flags
     case 0x56: // Rename, the new name in ES:DI.
     {
         const unsigned target = Win16Linear(Register(Reg::Es), Register(Reg::Edi) & 0xffff);
-        const unsigned a[] = {source, target};
-        return source && target && Api("MoveFileA", a) ? ok(0x5600) : fail(2);
+        const unsigned error = source && target ? files.Rename(ReadString(source), ReadString(target)) : 2u;
+        return !error ? ok(0x5600) : fail(error == 17 ? 17 : 2);
     }
     case 0x60: // The name at DS:SI into ES:DI: CL 0 the full name as it is
                // written, 1 the short form, 2 the long form; a name that is
