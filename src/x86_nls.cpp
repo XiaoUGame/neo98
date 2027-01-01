@@ -107,12 +107,12 @@ struct Application::NlsEnvironment final : Win98Nls::Environment
         unsigned index = page == 1252 ? 0 : page == 437 ? 1 : page == 850 ? 2 : page == 866 ? 3 : 4;
         if (index == 4)
             return app.DriveCodePage(page);
-        if (!tables[index].Valid())
-        {
-            app.Fail("Invalid original Win98 NLS table");
-            return nullptr;
-        }
-        return &tables[index];
+        if (tables[index].Valid())
+            return &tables[index];
+        if (index == 3)
+            return app.DriveCodePage(page);
+        app.Fail("Invalid original Win98 NLS table");
+        return nullptr;
     }
 };
 // The data of a code page's value under Nls\CodePage: the name of its file

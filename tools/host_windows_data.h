@@ -293,7 +293,13 @@ template<class Read> bool Load(Read read, std::string &error) {
     NEO98_CODE_PAGE("CP_1252.NLS", OriginalCodePage1252);
     NEO98_CODE_PAGE("CP_437.NLS", OriginalCodePage437);
     NEO98_CODE_PAGE("CP_850.NLS", OriginalCodePage850);
-    NEO98_CODE_PAGE("CP_866.NLS", OriginalCodePage866);
+    // Some localized editions omit this page; NLS loads it from the drive if requested.
+    if (file("CP_866.NLS", data)) {
+        if (!codePage(data) || !copy(OriginalCodePage866, data)) return invalid("CP_866.NLS");
+    } else {
+        error.clear();
+        OriginalCodePage866 = {};
+    }
     NEO98_NLS("UNICODE.NLS", OriginalUnicodeComposition);
 #undef NEO98_CODE_PAGE
 #undef NEO98_NLS

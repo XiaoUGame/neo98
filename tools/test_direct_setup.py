@@ -167,6 +167,19 @@ class DirectSetupTest(unittest.TestCase):
             language = {'L0409': 'EN', 'L0407': 'DE', 'L080A': 'ES', 'L040C': 'FR', 'L0804': 'CN'}[locale]
             self.assertEqual(setup_win98.LANGUAGES[language]['keyboard'], expected)
 
+    def test_productkey_logs_cli_failures_without_a_key(self):
+        sys.path.insert(0, str(direct_setup.SCRIPTS / 'tools'))
+        import productkey
+        error = io.StringIO()
+        with patch.dict(os.environ, NEO98_DIRECT_CLI='/neo98-cli'), \
+             patch.object(productkey.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, KEY, 'CLI error')), \
+             contextlib.redirect_stderr(error):
+            with self.assertRaises(subprocess.CalledProcessError):
+                productkey.run(Path('/tree'), 'C:\\NEOPID.EXE', 'NEOPID.EXE')
+        self.assertIn('<redacted-key>', error.getvalue())
+        self.assertIn('CLI error', error.getvalue())
+        self.assertNotIn(KEY, error.getvalue())
+
     def test_cd_known_by_its_checksum_and_by_its_files(self):
         with patch.object(win98_iso, 'product_type', return_value='9'):
             known = [direct_setup.of_the_cd('cd.iso', dict(entry, validation='sha256')) for entry in setup_win98.win98_c.supported_isos()]
