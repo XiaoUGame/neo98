@@ -168,8 +168,9 @@ class DirectSetupTest(unittest.TestCase):
         with patch.object(win98_iso, 'product_type', return_value='9'):
             known = [direct_setup.of_the_cd('cd.iso', dict(entry, validation='sha256')) for entry in setup_win98.win98_c.supported_isos()]
             russian = direct_setup.of_the_cd('cd.iso', dict(RECORD, language='RU', product_type='1'))
-        self.assertEqual([cd['NEO98_DIRECT_LOCALE'] for cd in known], ['L0409', 'L0407'])
-        for cd in known: self.assertEqual((cd['NEO98_DIRECT_PRODUCT'], cd['NEO98_DIRECT_PAGES']), ('9', '1252 850'))
+        self.assertEqual([cd['NEO98_DIRECT_LOCALE'] for cd in known], ['L0409', 'L0407', 'L0804'])
+        self.assertEqual([(cd['NEO98_DIRECT_PRODUCT'], cd['NEO98_DIRECT_PAGES']) for cd in known],
+                         [('9', '1252 850'), ('9', '1252 850'), ('9', '936 936')])
         self.assertEqual(russian, {
             'NEO98_DIRECT_LOCALE': 'L0419',
             'NEO98_DIRECT_KEYBOARD': 'KEYBOARD_00000419',
